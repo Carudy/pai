@@ -254,3 +254,83 @@ func TestTruncatedResponseSentinel(t *testing.T) {
 		t.Fatalf("err = %v, want ErrTruncatedResponse", err)
 	}
 }
+
+// A model writing Chinese sometimes continues in prose inside the object after a
+// complete pair, or uses full-width punctuation between members. Both are model
+// mistakes; the parser recovers them without spending a retry, and never rewrites
+// Chinese text inside a string.
+func TestParseResponseRepairsModelJSONMistakes(t *testing.T) {
+	cases := []struct {
+		name    string
+		raw     string
+		payload string
+		repair  string
+	}{
+		{
+			name:    "han prose after a pair",
+			raw:     `{"action":"done","payload":"已完成","reason":"完成"已处理}`,
+			payload: "已完成",
+			repair:  "cut prose written inside the object",
+		},
+		{
+			name:    "prose on its own line",
+			raw:     "{\"action\":\"done\",\"payload\":\"已写入\",\"reason\":\"完成\"\n\n已完成写入}",
+			payload: "已写入",
+			repair:  "cut prose written inside the object",
+		},
+		{
+			name:    "missing comma",
+			raw:     `{"action":"done","payload":"已完成" "reason":"完成"}`,
+			payload: "已完成",
+			repair:  "cut prose written inside the object",
+		},
+		{
+			name:    "trailing comma",
+			raw:     `{"action":"done","payload":"已完成",}`,
+			payload: "已完成",
+			repair:  "cut prose written inside the object",
+		},
+		{
+			name:    "full-width punctuation",
+			raw:     "{\"action\"：\"done\"，\"payload\"：\"已完成\"，\"reason\"：\"完成\"}",
+			payload: "已完成",
+			repair:  "normalized full-width punctuation",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, repair, err := parseResponse(tc.raw)
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			if err := resp.Validate(); err != nil {
+				t.Fatalf("validate: %v", err)
+			}
+			if resp.Action != ActionDone || resp.GetPayload() != tc.payload {
+				t.Fatalf("response = %+v payload=%q", resp, resp.GetPayload())
+			}
+			if repair != tc.repair {
+				t.Fatalf("repair = %q, want %q", repair, tc.repair)
+			}
+		})
+	}
+}
+
+func TestParseResponseKeepsChinesePunctuationInsideStrings(t *testing.T) {
+	raw := `{"action":"done","payload":"已完成，但需检查：水位","reason":"中文标点"}`
+	resp, repair, err := parseResponse(raw)
+	if err != nil || repair != "" {
+		t.Fatalf("parse = %q, %v", repair, err)
+	}
+	if got := resp.GetPayload(); got != "已完成，但需检查：水位" {
+		t.Fatalf("payload = %q, full-width punctuation inside a string was rewritten", got)
+	}
+}
+
+// A response that is genuinely cut off is not salvageable: cutting it further
+// would accept a truncated payload. It must keep the existing retry path.
+func TestParseResponseDoesNotSalvageTruncated(t *testing.T) {
+	if _, err := ParseResponse(`{"action":"tool","payload":"df`); !errors.Is(err, ErrTruncatedResponse) {
+		t.Fatalf("err = %v, want ErrTruncatedResponse", err)
+	}
+}

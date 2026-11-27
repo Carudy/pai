@@ -218,18 +218,170 @@ func repairJSONControls(s string) (string, bool) {
 	return b.String(), changed
 }
 
+// jsonPunctuation is the full-width punctuation a model writing Chinese may
+// use where JSON syntax expects ASCII. It is applied only outside string
+// literals, so Chinese text inside a payload is never rewritten.
+var jsonPunctuation = []struct{ old, new string }{
+	{"\uFF0C", ","},  // ，
+	{"\uFF1A", ":"},  // ：
+	{"\u3000", " "},  // ideographic space
+	{"\u201C", "\""}, // “
+	{"\u201D", "\""}, // ”
+	{"\uFF5B", "{"},  // ｛
+	{"\uFF5D", "}"},  // ｝
+	{"\uFF3B", "["},  // ［
+	{"\uFF3D", "]"},  // ］
+}
+
+// repairJSONPunctuation replaces full-width syntax punctuation with its ASCII
+// equivalent outside JSON strings. A model writing in Chinese routinely uses
+// ，or ： between members; the intent is unambiguous, and retrying the whole
+// request is wasteful when a byte-level substitution fixes it.
+func repairJSONPunctuation(s string) (string, bool) {
+	var b strings.Builder
+	b.Grow(len(s))
+	inStr, esc, changed := false, false, false
+	for i := 0; i < len(s); {
+		c := s[i]
+		if inStr {
+			b.WriteByte(c)
+			switch {
+			case esc:
+				esc = false
+			case c == '\\':
+				esc = true
+			case c == '"':
+				inStr = false
+			}
+			i++
+			continue
+		}
+		if c == '"' {
+			inStr = true
+			b.WriteByte(c)
+			i++
+			continue
+		}
+		replaced := false
+		for _, pair := range jsonPunctuation {
+			if !strings.HasPrefix(s[i:], pair.old) {
+				continue
+			}
+			b.WriteString(pair.new)
+			if pair.new == "\"" {
+				// A curly quote opens or closes the string it just became.
+				inStr = pair.old == "\u201C"
+			}
+			i += len(pair.old)
+			changed, replaced = true, true
+			break
+		}
+		if replaced {
+			continue
+		}
+		b.WriteByte(c)
+		i++
+	}
+	return b.String(), changed
+}
+
+// salvageObject recovers the complete members that precede a syntax error.
+// Models sometimes finish a key:value pair and then continue in prose inside
+// the object (often Chinese). The action and payload are already complete at
+// that point, so cutting at the offending byte and closing the delimiters keeps
+// the answer instead of spending a model call on a retry. The cut is refused
+// inside a string: that is truncation, not trailing prose.
+func salvageObject(c string) (string, bool) {
+	var probe any
+	err := json.Unmarshal([]byte(c), &probe)
+	var syn *json.SyntaxError
+	if !errors.As(err, &syn) || syn.Offset <= 1 || int(syn.Offset) > len(c) {
+		return "", false
+	}
+	prefix := strings.TrimRight(c[:int(syn.Offset)-1], " \t\r\n")
+	if prefix == "" {
+		return "", false
+	}
+	if strings.HasSuffix(prefix, ",") {
+		prefix = strings.TrimRight(strings.TrimSuffix(prefix, ","), " \t\r\n")
+	}
+	closers, ok := closingDelimiters(prefix)
+	if !ok || closers == "" {
+		return "", false
+	}
+	return prefix + closers, true
+}
+
+// closingDelimiters scans a truncated prefix and returns the braces needed to
+// close it. ok is false when the prefix is already mismatched or ends inside an
+// unterminated string, which a salvage must never paper over.
+func closingDelimiters(prefix string) (string, bool) {
+	var stack []byte
+	inStr, esc := false, false
+	for i := 0; i < len(prefix); i++ {
+		c := prefix[i]
+		if inStr {
+			switch {
+			case esc:
+				esc = false
+			case c == '\\':
+				esc = true
+			case c == '"':
+				inStr = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inStr = true
+		case '{', '[':
+			stack = append(stack, c)
+		case '}', ']':
+			if len(stack) == 0 {
+				return "", false
+			}
+			open := stack[len(stack)-1]
+			if (c == '}' && open != '{') || (c == ']' && open != '[') {
+				return "", false
+			}
+			stack = stack[:len(stack)-1]
+		}
+	}
+	if inStr {
+		return "", false
+	}
+	var b strings.Builder
+	for i := len(stack) - 1; i >= 0; i-- {
+		if stack[i] == '{' {
+			b.WriteByte('}')
+		} else {
+			b.WriteByte(']')
+		}
+	}
+	return b.String(), true
+}
+
 // ParseResponse extracts and decodes the agent response from raw model output.
 //
 // Models wrap the object in prose or emit stray braces, so we scan for
 // brace-balanced candidates and take the first that is a *recognized* action;
 // failing that, the first that decodes at all — field-level complaints stay with
-// Validate, which is where the retry loop expects them. A candidate that decodes
-// only after escaping raw control characters is accepted too: a literal newline
-// in a prose payload is a formatting mistake, not a reason to lose the answer.
+// Validate, which is where the retry loop expects them. Repairs are narrow and
+// only accepted when the result decodes: escaping raw control characters in a
+// payload, normalizing full-width punctuation outside strings, and cutting
+// trailing prose that was written inside the object after a complete member.
 func ParseResponse(content string) (*Response, error) {
+	resp, _, err := parseResponse(content)
+	return resp, err
+}
+
+// parseResponse is ParseResponse with the repair it applied. An empty repair
+// means the object decoded as written; the retry loop logs a non-empty one so a
+// recurring model mistake is visible instead of silently masked.
+func parseResponse(content string) (*Response, string, error) {
 	candidates := jsonCandidates(content)
 	if len(candidates) == 0 {
-		return nil, fmt.Errorf("%w (%d bytes)", ErrTruncatedResponse, len(content))
+		return nil, "", fmt.Errorf("%w (%d bytes)", ErrTruncatedResponse, len(content))
 	}
 
 	var (
@@ -237,34 +389,53 @@ func ParseResponse(content string) (*Response, error) {
 		lastErr  error
 	)
 	for _, c := range candidates {
-		var resp Response
-		err := json.Unmarshal([]byte(c), &resp)
+		resp, repair, err := decodeCandidate(c)
 		if err != nil {
-			if fixed, changed := repairJSONControls(c); changed {
-				if retryErr := json.Unmarshal([]byte(fixed), &resp); retryErr == nil {
-					err = nil
-				} else {
-					lastErr = retryErr
-					continue
-				}
-			}
-			if err != nil {
-				lastErr = err
-				continue
-			}
+			lastErr = err
+			continue
 		}
 		if isKnownAction(resp.Action) {
-			return &resp, nil
+			return resp, repair, nil
 		}
 		if fallback == nil {
-			fallback = &resp
+			fallback = resp
 			lastErr = nil
 		}
 	}
 	if fallback != nil {
-		return fallback, nil
+		return fallback, "", nil
 	}
-	return nil, fmt.Errorf("failed to parse agent JSON: %w\nraw: %s", lastErr, candidates[0])
+	return nil, "", fmt.Errorf("failed to parse agent JSON: %w\nraw: %s", lastErr, candidates[0])
+}
+
+// decodeCandidate decodes one extracted object, trying repairs in increasing
+// order of risk. Each attempt starts from an empty Response so a partial decode
+// cannot leak a field into the repaired one.
+func decodeCandidate(c string) (*Response, string, error) {
+	var resp Response
+	origErr := json.Unmarshal([]byte(c), &resp)
+	if origErr == nil {
+		return &resp, "", nil
+	}
+	if fixed, changed := repairJSONControls(c); changed {
+		resp = Response{}
+		if err := json.Unmarshal([]byte(fixed), &resp); err == nil {
+			return &resp, "escaped raw control characters", nil
+		}
+	}
+	if fixed, changed := repairJSONPunctuation(c); changed {
+		resp = Response{}
+		if err := json.Unmarshal([]byte(fixed), &resp); err == nil {
+			return &resp, "normalized full-width punctuation", nil
+		}
+	}
+	if fixed, ok := salvageObject(c); ok {
+		resp = Response{}
+		if err := json.Unmarshal([]byte(fixed), &resp); err == nil {
+			return &resp, "cut prose written inside the object", nil
+		}
+	}
+	return nil, "", origErr
 }
 
 // ParseResponseWithRetry parses and validates a Response from the AI's output.
@@ -294,15 +465,19 @@ func ParseResponseWithRetryMeta(
 	history []provider.Message,
 ) (*Response, []provider.Message, error) {
 	var (
-		resp *Response
-		err  error
+		resp   *Response
+		repair string
+		err    error
 	)
 	for attempt := 0; attempt < maxFormatRetries; attempt++ {
-		resp, err = ParseResponse(content)
+		resp, repair, err = parseResponse(content)
 		if err == nil {
 			err = resp.ValidateFor(rp.actionSet())
 		}
 		if err == nil {
+			if repair != "" && p.Logger != nil {
+				p.Logger.Debugf("[Format Repair] recovered the response: %s\n", repair)
+			}
 			return resp, history, nil
 		}
 
@@ -339,6 +514,7 @@ func ParseResponseWithRetryMeta(
 
 			correctionMsg := fmt.Sprintf(`[system] Your previous response was not valid JSON: %v
 Reply with exactly ONE complete JSON object — every { needs a matching }, no prose and no code fences.
+Do not write prose inside the braces between fields; explanations belong in the "reason" string.
 A tool action looks like:
 %s
 The other actions take a string payload: {"action":"done|ask|terminate","payload":"<string>","reason":"<short>"}`,
@@ -346,6 +522,7 @@ The other actions take a string payload: {"action":"done|ask|terminate","payload
 			if truncated {
 				correctionMsg = fmt.Sprintf(`[system] Your previous response was incomplete (%s). Do not repeat the truncated text.
 Reply with exactly ONE complete JSON object — every { needs a matching }, no prose and no code fences.
+Do not write prose inside the braces between fields; explanations belong in the "reason" string.
 Keep this response short. If a file or report is too large, split it into several smaller write/edit calls.
 A tool action looks like:
 %s`,

@@ -153,8 +153,10 @@ func actionGuide(action ActionType) string {
 // OutputReminder is the per-turn one-liner rendered after the conversation — the
 // last thing the model reads before generating. The full contract lives in the
 // head; this only jogs it, and stays short so it costs almost nothing per turn.
+// "between its fields" is there because the common failure is not prose around
+// the object but a sentence written inside it after the last member.
 func OutputReminder() string {
-	return `Remember: reply with exactly one valid JSON object, no prose and no code fences; escape line breaks inside strings as \n.`
+	return `Remember: reply with exactly one valid JSON object — no prose before, after, or between its fields, and no code fences; escape line breaks inside strings as \n.`
 }
 
 // ToolExample is a literal tool response with a plain string payload — the common

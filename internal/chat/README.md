@@ -36,9 +36,14 @@ See the [module map](../organization.md) for the surrounding layers.
   validate model actions. The Meta variant is what turns an incomplete JSON
   object into an accurate notice (finish reason, bytes, output/reasoning tokens,
   and a bounded tail); served workers forward those format diagnostics to the
-  operator log without writing the whole model answer there. Raw newlines/tabs
-  inside string literals are escaped before rejecting a candidate: that is a
-  model formatting mistake, not a reason to spend a retry.
+  operator log without writing the whole model answer there. Three narrow
+  repairs run before a response is rejected, and each is accepted only when the
+  result decodes: escaping raw newlines/tabs inside string literals, replacing
+  full-width punctuation (，： and curly quotes) outside strings, and cutting
+  prose the model wrote *inside* the object after a complete member, then
+  closing the delimiters. A cut inside a string is truncation, not prose, and is
+  still retried. `parseResponse` reports which repair was used so the retry loop
+  can log `[Format Repair]` instead of silently masking a recurring mistake.
 - `Truncate`, `CompactHistory`, `TrimHistory`, and `summarize.go` bound model context;
   shortening replay does not replace durable session history. Both compaction
   layers window by **user turn** (a user instruction plus every tool call it
