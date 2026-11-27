@@ -29,6 +29,11 @@ streaming = true
 # Optional cap on generated tokens. Omit to use the provider's default; raise it
 # when long file writes or reports keep ending with finish_reason="length".
 # max_output_tokens = 65536
+# Ask for a JSON Schema response format instead of plain JSON mode. Enable only
+# if the endpoint supports response_format json_schema; it constrains the reply
+# envelope, but the payload stays free-form. Some providers ignore JSON modes
+# while streaming.
+# json_schema = true
 # Keep the session alive for follow-up input instead of exiting after one task.
 # interactive = true
 # Provider:model suggestions for the web model dropdown. A suggestion list (not

@@ -261,3 +261,29 @@ trusted_projects = ["/work/project"]
 		t.Errorf("default_role = %q, want the reset default devops", raw.App.DefaultRole)
 	}
 }
+
+// json_schema shapes the reply at the provider, so it is opt-in: the template
+// ships it commented out and the default stays plain JSON mode.
+func TestJSONSchemaIsOptIn(t *testing.T) {
+	if !strings.Contains(Template(), "# json_schema = true") {
+		t.Fatal("template does not mention the opt-in json_schema key")
+	}
+	var raw tomlConfig
+	if _, err := toml.Decode(Template(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	cfg := defaultConfig()
+	cfg.fromTOML(&raw)
+	if cfg.JSONSchema {
+		t.Fatal("the starter template enabled json_schema")
+	}
+
+	if _, err := toml.Decode("[app]\njson_schema = true\n", &raw); err != nil {
+		t.Fatal(err)
+	}
+	cfg = defaultConfig()
+	cfg.fromTOML(&raw)
+	if !cfg.JSONSchema {
+		t.Fatal("json_schema = true did not apply")
+	}
+}

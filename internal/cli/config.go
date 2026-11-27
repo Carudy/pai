@@ -37,6 +37,7 @@ var configKeys = map[string]configKey{
 	"reasoning":                      {section: "app", key: "reasoning", kind: "reasoning"},
 	"max_output_tokens":              {section: "app", key: "max_output_tokens", kind: "int"},
 	"interactive":                    {section: "app", key: "interactive", kind: "bool"},
+	"json_schema":                    {section: "app", key: "json_schema", kind: "bool"},
 	"session.persist":                {section: "session", key: "persist", kind: "bool"},
 	"session.max_turns":              {section: "session", key: "max_turns", kind: "int"},
 	"session.recap_turns":            {section: "session", key: "recap_turns", kind: "int"},
@@ -325,6 +326,8 @@ func configValue(cfg *config.UserConfig, name string, reveal bool) string {
 		return strconv.Itoa(cfg.MaxOutputTokens)
 	case "interactive":
 		return strconv.FormatBool(cfg.Interactive)
+	case "json_schema":
+		return strconv.FormatBool(cfg.JSONSchema)
 	case "context.exec_limit":
 		return strconv.Itoa(cfg.Context.ExecLimit)
 	case "context.search_limit":

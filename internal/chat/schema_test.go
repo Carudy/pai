@@ -87,3 +87,33 @@ func TestActionSetOrderAndEnum(t *testing.T) {
 		t.Error("the zero action set should mean chat")
 	}
 }
+
+// Structured output is opt-in: the schema constrains the envelope and leaves the
+// payload free, and the action enum follows the mode (services allow inform/yield).
+func TestResponseFormatSchema(t *testing.T) {
+	plain := responseFormat(ChatActions(), false)
+	if plain.Type != "json_object" || plain.JSONSchema != nil {
+		t.Fatalf("default format = %+v", plain)
+	}
+
+	strict := responseFormat(ServiceActions(), true)
+	if strict.Type != "json_schema" || strict.JSONSchema == nil || strict.JSONSchema.Name != "pai_response" {
+		t.Fatalf("schema format = %+v", strict)
+	}
+	schema := strict.JSONSchema.Schema.(map[string]any)
+	props := schema["properties"].(map[string]any)
+	actions := props["action"].(map[string]any)["enum"].([]string)
+	if strings.Join(actions, "|") != "tool|ask|inform|yield|done|terminate" {
+		t.Fatalf("action enum = %v", actions)
+	}
+	required := schema["required"].([]string)
+	if strings.Join(required, ",") != "action,payload,reason" {
+		t.Fatalf("required = %v", required)
+	}
+	if len(props["payload"].(map[string]any)) != 0 {
+		t.Fatal("payload schema must stay unconstrained for arbitrary tool arguments")
+	}
+	if strict.JSONSchema.Strict {
+		t.Fatal("strict mode cannot express arbitrary payloads and must stay off")
+	}
+}

@@ -131,6 +131,10 @@ type tomlConfig struct {
 		// provider's default in place; a model that consistently ends with
 		// finish_reason=length needs a larger cap here (or a smaller task).
 		MaxOutputTokens int `toml:"max_output_tokens"`
+		// JSONSchema requests response_format json_schema instead of json_object.
+		// It constrains the reply envelope at the provider, but support is uneven
+		// (and likely ignored while streaming), so it stays opt-in.
+		JSONSchema bool `toml:"json_schema"`
 		// PresetModels are provider:model suggestions offered by frontends; a
 		// suggestion list, never an allowlist.
 		PresetModels []string `toml:"preset_models"`
@@ -211,7 +215,12 @@ type UserConfig struct {
 	Interactive      bool
 	// MaxOutputTokens is the optional per-request output cap. Zero means the
 	// provider's own default.
-	MaxOutputTokens   int
+	MaxOutputTokens int
+	// JSONSchema asks the provider for a JSON Schema response format rather than
+	// plain JSON mode. Off by default: it is only useful where the endpoint
+	// enforces it, and a provider that does not understand the field may reject
+	// the request.
+	JSONSchema        bool
 	TavilyAPIKey      string
 	PaperSearchSource string
 	// PaperSearchEmail optionally identifies Crossref requests for its polite pool.
@@ -387,6 +396,7 @@ func (cfg *UserConfig) fromTOML(raw *tomlConfig) {
 	}
 	cfg.ReasoningEffort = raw.App.ReasoningEffort
 	cfg.MaxOutputTokens = max(raw.App.MaxOutputTokens, 0)
+	cfg.JSONSchema = raw.App.JSONSchema
 	cfg.Interactive = raw.App.Interactive
 	cfg.TavilyAPIKey = raw.Tool.TavilyAPIKey
 	if raw.Tool.PaperSearchSource != "" {

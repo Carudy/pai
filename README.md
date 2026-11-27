@@ -200,6 +200,11 @@ reasoning     = "low"       # "low" | "medium" | "high" (omit for none)
 # Optional cap on generated tokens. Omit for the provider default; raise it when
 # long file writes or reports keep ending with finish_reason="length".
 # max_output_tokens = 65536
+# Ask for a JSON Schema response format instead of plain JSON mode. Enable only
+# when the endpoint supports response_format json_schema; it constrains the reply
+# envelope (action/toolname/reason) while payload stays free-form. Some providers
+# ignore JSON modes while streaming.
+# json_schema = true
 interactive   = false       # if true, auto-enables -i mode
 # Extra provider:model suggestions offered by frontends (the web model dropdown).
 # A suggestion list, never an allowlist; when default_model is unset, the first

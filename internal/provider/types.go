@@ -48,8 +48,22 @@ type Message struct {
 }
 
 // ResponseFormat specifies the expected response format.
+// ResponseFormat requests provider-side shaping of the reply. Type is
+// "json_object" or "json_schema"; JSONSchema is set only for the latter and is
+// ignored by providers that do not support structured outputs.
 type ResponseFormat struct {
-	Type string `json:"type"`
+	Type       string          `json:"type"`
+	JSONSchema *JSONSchemaSpec `json:"json_schema,omitempty"`
+}
+
+// JSONSchemaSpec is the OpenAI-compatible structured-output descriptor. Strict
+// is left off for PAI's protocol: payload must admit arbitrary tool arguments,
+// which a strict schema cannot express, so the envelope is constrained and the
+// payload stays free-form.
+type JSONSchemaSpec struct {
+	Name   string `json:"name"`
+	Schema any    `json:"schema"`
+	Strict bool   `json:"strict,omitempty"`
 }
 
 // CompletionParams for chat completion requests.

@@ -18,6 +18,10 @@ See the [module map](../organization.md) for the chat layer above this package.
   model requests, complete replies, and streaming deltas. `CompletionParams.MaxTokens`
   is opt-in: the chat transport sends it as `max_tokens`, the Responses transport as
   `max_output_tokens`; zero omits the field and keeps the provider default.
+  `CompletionParams.ResponseFormat` is either `json_object` or, for endpoints that
+  enforce it, `json_schema` with a name/schema descriptor; both transports forward
+  the descriptor (chat as `response_format`, Responses as `text.format`) so a
+  structured-output request does not silently degrade to bare JSON mode.
 - `ReasoningEffort` and `Usage` carry reasoning controls and token accounting.
 - `openai.go` implements the chat completions transport (HTTP + `data:` SSE),
   including provider-specific request enrichment for built-in providers. Streamed

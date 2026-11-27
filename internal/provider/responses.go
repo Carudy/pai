@@ -103,7 +103,15 @@ func responsesBody(params CompletionParams, stream bool) map[string]any {
 		body["reasoning"] = map[string]any{"effort": effort, "summary": "auto"}
 	}
 	if params.ResponseFormat != nil {
-		body["text"] = map[string]any{"format": map[string]any{"type": params.ResponseFormat.Type}}
+		format := map[string]any{"type": params.ResponseFormat.Type}
+		if spec := params.ResponseFormat.JSONSchema; spec != nil {
+			format["name"] = spec.Name
+			format["schema"] = spec.Schema
+			if spec.Strict {
+				format["strict"] = true
+			}
+		}
+		body["text"] = map[string]any{"format": format}
 	}
 	if params.MaxTokens > 0 {
 		body["max_output_tokens"] = params.MaxTokens

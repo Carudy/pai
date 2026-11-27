@@ -24,10 +24,14 @@ See the [module map](../organization.md) for the surrounding layers.
   projection, never a recorded turn, and the head stays byte-identical so the
   prefix cache still matches.
 - `Chat` / `ChatStr` use `Ports` for provider calls, observation, and logging,
-  respecting configured streaming and reporting token usage. `Chat` also returns
-  the provider's `finish_reason`, or a sentinel when a stream ended without its
-  terminal event; the parser uses it to distinguish a token limit from a dropped
-  stream or malformed output. A stream that fails
+  respecting configured streaming and reporting token usage. The request asks for
+  `json_object` by default; `[app] json_schema = true` upgrades it to a JSON
+  Schema that constrains the action enum and the three required fields, leaving
+  `payload` free for tool arguments and prose. That mode is opt-in because
+  provider support is uneven (and often skipped while streaming). `Chat` also
+  returns the provider's `finish_reason`, or a sentinel when a stream ended
+  without its terminal event; the parser uses it to distinguish a token limit
+  from a dropped stream or malformed output. A stream that fails
   is retried once **only** when nothing had been rendered yet (a stall that
   already showed reasoning or content is reported instead, so partial output is
   never duplicated); the transport's own bounded waits and retries are described

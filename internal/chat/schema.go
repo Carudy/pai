@@ -1,6 +1,10 @@
 package chat
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/Carudy/pai/internal/provider"
+)
 
 // ActionType is the action discriminator in every agent response. "tool" names
 // its tool at the top level; the rest carry a plain string payload.
@@ -81,6 +85,30 @@ func isKnownAction(a ActionType) bool {
 // only care about the chat contract; new code uses ActionSet.Enum.
 func ActionEnum() string {
 	return ChatActions().Enum()
+}
+
+// responseSchema is the JSON Schema for one mode's reply envelope, for providers
+// whose structured-output mode takes a schema. It constrains the shape that
+// models get wrong — the action enum, the top-level toolname, and the required
+// fields — while leaving payload unconstrained, because tool arguments are
+// arbitrary JSON and prose payloads must remain free text.
+func responseSchema(actions ActionSet) map[string]any {
+	set := actions.orChat()
+	names := make([]string, len(set))
+	for i, action := range set {
+		names[i] = string(action)
+	}
+	return map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             []string{"action", "payload", "reason"},
+		"properties": map[string]any{
+			"action":   map[string]any{"type": "string", "enum": names},
+			"toolname": map[string]any{"type": "string"},
+			"payload":  map[string]any{},
+			"reason":   map[string]any{"type": "string"},
+		},
+	}
 }
 
 // OutputGuide is the system-owned output contract for chat mode.
@@ -171,4 +199,19 @@ func ToolExample() string {
 // so the exact nested shape is shown beside the string one.
 func ToolObjectExample() string {
 	return `{"action":"tool","toolname":"execute","payload":{"cmd":"ls -la","dir":"/var/log"},"reason":"inspect the nginx log dir"}`
+}
+
+// responseFormat picks the strongest shape the operator opted into. json_object
+// is the default because every OpenAI-compatible provider understands it.
+// json_schema constrains the envelope itself, which is what stops prose drifting
+// into the object, but support is uneven (and some providers ignore JSON modes
+// while streaming), so it is opt-in.
+func responseFormat(actions ActionSet, schema bool) *provider.ResponseFormat {
+	if !schema {
+		return &provider.ResponseFormat{Type: "json_object"}
+	}
+	return &provider.ResponseFormat{
+		Type:       "json_schema",
+		JSONSchema: &provider.JSONSchemaSpec{Name: "pai_response", Schema: responseSchema(actions)},
+	}
 }

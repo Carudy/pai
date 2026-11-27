@@ -538,3 +538,41 @@ func collectStream(t *testing.T, chunks <-chan ChatCompletionChunk, errs <-chan 
 	}
 	return out.String(), think.String()
 }
+
+// Both transports must carry the structured-output descriptor, not just its type;
+// otherwise json_schema silently degrades to bare JSON mode.
+func TestStructuredOutputBody(t *testing.T) {
+	rf := &ResponseFormat{
+		Type: "json_schema",
+		JSONSchema: &JSONSchemaSpec{
+			Name:   "pai_response",
+			Schema: map[string]any{"type": "object"},
+		},
+	}
+	params := CompletionParams{Model: "m", ResponseFormat: rf}
+
+	raw, err := json.Marshal(buildRequestBody(params, false, providerSpec{})["response_format"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var chat map[string]any
+	if err := json.Unmarshal(raw, &chat); err != nil {
+		t.Fatal(err)
+	}
+	if chat["type"] != "json_schema" {
+		t.Fatalf("chat response_format = %v", chat)
+	}
+	spec, _ := chat["json_schema"].(map[string]any)
+	if spec["name"] != "pai_response" || spec["schema"] == nil {
+		t.Fatalf("chat json_schema = %v", spec)
+	}
+	if _, ok := spec["strict"]; ok {
+		t.Fatalf("strict must be omitted unless requested: %v", spec)
+	}
+
+	text, _ := responsesBody(params, false)["text"].(map[string]any)
+	format, _ := text["format"].(map[string]any)
+	if format["type"] != "json_schema" || format["name"] != "pai_response" || format["schema"] == nil {
+		t.Fatalf("responses format = %v", format)
+	}
+}

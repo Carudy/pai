@@ -34,8 +34,8 @@ type ChatResult struct {
 }
 
 // chat sends messages to the LLM and returns the assistant's content as a JSON
-// string plus token usage. It always requests JSON mode; the caller parses with
-// ParseResponse.
+// string plus token usage. It requests JSON output (json_object, or a JSON
+// Schema when the operator opted in); the caller parses with ParseResponse.
 //
 // history holds only conversation turns; the role prompt is composed around it
 // at send time (see RolePrompt.Messages).
@@ -52,7 +52,7 @@ func chat(
 		Model:           cfg.Model,
 		Messages:        rp.Messages(ServedHistory(history, cfg.Context)),
 		Stream:          stream,
-		ResponseFormat:  &provider.ResponseFormat{Type: "json_object"},
+		ResponseFormat:  responseFormat(rp.actionSet(), cfg.JSONSchema),
 		ReasoningEffort: cfg.ReasoningEffort,
 		MaxTokens:       cfg.MaxOutputTokens,
 	}
