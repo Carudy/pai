@@ -662,6 +662,18 @@ func TestWorkerForwardsFormatDiagnostics(t *testing.T) {
 		t.Fatal("format diagnostic was not forwarded")
 	}
 
+	// A repair is worth seeing too, but as a corrected response rather than a
+	// failure the operator has to act on.
+	w.Debugf("[Format Repair] recovered the response: cut prose written inside the object")
+	select {
+	case d := <-diags:
+		if d.Outcome != "format repaired" || !strings.Contains(d.Detail, "cut prose") {
+			t.Fatalf("repair diagnostic = %+v", d)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("repair diagnostic was not forwarded")
+	}
+
 	w.Debugf("[AI Output]:\nsecret model text")
 	select {
 	case d := <-diags:
