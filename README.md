@@ -547,6 +547,10 @@ pai session rm work             # delete
 pai session rename work ops     # rename
 ```
 
+Session, service, and group names accept letters and digits from any script
+(`项目-一`, `日本語`), plus `.` `_` `-`, up to 64 characters. Spaces, slashes, and
+other symbols stay out so a name remains one CLI argument and one URL segment.
+
 Set `[session] persist = true` to save *every* run to an auto-named session.
 
 Resuming prints a short recap of the last few exchanges so you have context

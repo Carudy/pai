@@ -441,7 +441,7 @@ func (b *serveBackend) serviceViewLocked(name string) (runner.ServiceView, error
 // and a probe without a grant does not run.
 func (b *serveBackend) CreateService(name, manifestText string, approveCommands bool) (runner.ServiceView, error) {
 	if !session.ValidName(name) {
-		return runner.ServiceView{}, fmt.Errorf("invalid session name %q (allowed: letters, digits, . _ -)", name)
+		return runner.ServiceView{}, fmt.Errorf("invalid session name %q (allowed: letters (any script), digits, . _ -)", name)
 	}
 	manifest, err := config.ParseServiceManifest([]byte(manifestText))
 	if err != nil {
@@ -479,7 +479,7 @@ func (b *serveBackend) CreateService(name, manifestText string, approveCommands 
 // the two entry points.
 func (b *serveBackend) EditService(name, manifestText string, approveCommands bool) (runner.ServiceView, error) {
 	if !session.ValidName(name) {
-		return runner.ServiceView{}, fmt.Errorf("invalid session name %q (allowed: letters, digits, . _ -)", name)
+		return runner.ServiceView{}, fmt.Errorf("invalid session name %q (allowed: letters (any script), digits, . _ -)", name)
 	}
 	manifest, err := config.ParseServiceManifest([]byte(manifestText))
 	if err != nil {

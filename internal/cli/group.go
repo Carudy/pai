@@ -375,7 +375,7 @@ func groupCreate(args []string, stdout io.Writer, log *tui.Logger) int {
 		return 1
 	}
 	if !session.ValidName(manifest.Name) {
-		log.Errorf("Error: invalid group name %q (allowed: letters, digits, . _ -)\n", manifest.Name)
+		log.Errorf("Error: invalid group name %q (allowed: letters (any script), digits, . _ -)\n", manifest.Name)
 		return 1
 	}
 

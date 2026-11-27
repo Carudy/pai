@@ -389,7 +389,7 @@ func serviceCreate(args []string, stdout io.Writer, log *tui.Logger) int {
 		return 1
 	}
 	if !session.ValidName(name) {
-		log.Errorf("Error: invalid session name %q (allowed: letters, digits, . _ -)\n", name)
+		log.Errorf("Error: invalid session name %q (allowed: letters (any script), digits, . _ -)\n", name)
 		return 1
 	}
 	data, err := os.ReadFile(file)
@@ -476,7 +476,7 @@ func serviceEdit(args []string, stdout io.Writer, log *tui.Logger) int {
 		return 1
 	}
 	if !session.ValidName(name) {
-		log.Errorf("Error: invalid session name %q (allowed: letters, digits, . _ -)\n", name)
+		log.Errorf("Error: invalid session name %q (allowed: letters (any script), digits, . _ -)\n", name)
 		return 1
 	}
 	data, err := os.ReadFile(file)

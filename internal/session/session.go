@@ -92,9 +92,12 @@ type Override struct {
 	Content string // replacement text for OverrideReplace; empty for OverrideDrop
 }
 
-// nameRe restricts session names so they stay portable identifiers, safe in
-// filenames and unambiguous as CLI arguments.
-var nameRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+// nameRe restricts session names so they stay portable identifiers: Unicode
+// letters and digits from any script, plus . _ -, at most 64 runes. Spaces and
+// path separators are excluded because a name is also a CLI argument and a URL
+// segment; the ASCII punctuation keeps generated names and the
+// "<name>.rewind-backup" convention valid.
+var nameRe = regexp.MustCompile(`^[\p{L}\p{M}\p{N}._-]{1,64}$`)
 
 // ValidName reports whether name can be used as a session name.
 func ValidName(name string) bool { return nameRe.MatchString(name) }
@@ -116,7 +119,7 @@ func newID() string { return crand.Text() }
 // validate returns an error if name is not usable.
 func validate(name string) error {
 	if !ValidName(name) {
-		return fmt.Errorf("invalid session name %q (allowed: letters, digits, . _ -)", name)
+		return fmt.Errorf("invalid session name %q (allowed: letters (any script), digits, . _ -)", name)
 	}
 	return nil
 }

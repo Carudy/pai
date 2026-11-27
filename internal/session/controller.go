@@ -38,7 +38,7 @@ func (c *Controller) Persist(name string, turns []core.Turn) (core.Recorder, err
 	defer c.mu.Unlock()
 
 	if !ValidName(name) {
-		return nil, fmt.Errorf("invalid session name %q (allowed: letters, digits, . _ -)", name)
+		return nil, fmt.Errorf("invalid session name %q (allowed: letters (any script), digits, . _ -)", name)
 	}
 
 	if c.store != nil {
@@ -79,7 +79,7 @@ func (c *Controller) New(name string) (core.Recorder, error) {
 		return nil, nil
 	}
 	if !ValidName(name) {
-		return nil, fmt.Errorf("invalid session name %q (allowed: letters, digits, . _ -)", name)
+		return nil, fmt.Errorf("invalid session name %q (allowed: letters (any script), digits, . _ -)", name)
 	}
 
 	store, err := c.ensureStore()

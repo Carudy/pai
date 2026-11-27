@@ -194,7 +194,7 @@ VALUES (?, ?, ?, ?, ?, ?)`, g.ID, g.Name, g.Goal, g.LeadID, g.MaxMembers, now); 
 // interpret differently later.
 func validateGroupName(name string) error {
 	if !ValidName(name) {
-		return fmt.Errorf("invalid group name %q (allowed: letters, digits, . _ -)", name)
+		return fmt.Errorf("invalid group name %q (allowed: letters (any script), digits, . _ -)", name)
 	}
 	return nil
 }
