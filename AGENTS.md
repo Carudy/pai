@@ -23,6 +23,8 @@ Working notes for **PAI**. Read [`internal/organization.md`](internal/organizati
 ## Commands & environment
 
 ```bash
+make verify       # every check a commit must pass; prints only the failing step
+make verify-js    # the same plus the real-DOM pass (needs PAI_WEB_JSDOM)
 make build        # build the stripped binary
 make test         # run the test suite
 make vet          # run go vet
@@ -50,6 +52,12 @@ Machine-specific gotchas that waste time if ignored:
   timeout); its absence once silently made a command look like it succeeded.
 
 ## Validation — fast feedback first
+
+`make verify` is the default finishing move: build, vet, gofmt check, the Go
+suite and the browser harness, printing one line when green and only the failing
+step when not. Reach for the individual commands below when you need to iterate on
+one package; do not hand-assemble the whole set, which costs several round trips
+and buries the failure in passing output.
 
 Pick checks by what changed; don't run the full matrix after every edit. When
 delegating, subagents run scoped checks and the parent runs integration checks
@@ -109,6 +117,21 @@ HOME=/tmp/paihome /tmp/pai "list the current dir"
 | New **in-session `/command`** | add to `commandSpecs` in `internal/role/command.go` — arity and an optional `check` hook are declared there, and `/help` is generated from it. Storage-touching commands use the `core.Sessions` port |
 | New **session backend** | implement `session.Store` and select it in `session.Open` |
 
+## Working method
+
+- **Locate before you read.** `rg -n <symbol>` to find the line, then `read` with
+  `offset`/`limit` — or `execute` a bounded `rg -n -A/-B` when you need the hits and
+  their context together. Do not dump a whole file "to be safe": it buries the
+  lines you need and spends the context you will want later. A `sed -n 1,200p` that
+  comes back truncated means you paid for a call and got half an answer.
+- **Read a function's callers before changing its signature.** One `rg -n` now
+  beats three failing builds later.
+- **Assert the behaviour, not the current shape.** A test that pins how today's
+  code happens to be factored fails on the next refactor and teaches nothing. If a
+  harness has no Markdown engine, assert the contract (which node renders the body),
+  not the HTML a full browser would produce.
+- **Finish with `make verify`.** Not a hand-assembled build/vet/test/harness set.
+
 ## Style to preserve
 
 - **Comments explain *why*, not *what*.** Document intent, invariants, and
@@ -132,6 +155,14 @@ HOME=/tmp/paihome /tmp/pai "list the current dir"
 
 ## Pitfalls
 
+- **Tool payloads are restated every turn.** Each tool TOML carries a one-line
+  `shape`, rendered in the per-turn tail beside the tool list and echoed on a
+  rejected call (`EXPECTED payload: …`). The full schema stays in the frozen head
+  and is paid once; the tail is what the model actually re-reads in a long
+  session. Add a `shape` when you add a tool — `generatedShape` covers a
+  params-only user tool, but a built-in should say its shape in the form the model
+  will type, including the bare-string forms (`execute`, `websearch`) and
+  `read`'s optional bare path.
 - **Tool payload shapes must match the handlers.** `websearch` takes a
   **string** payload; `execute` takes a **string** (the command) or an **object**;
   the rest take an **object**:
@@ -177,6 +208,13 @@ HOME=/tmp/paihome /tmp/pai "list the current dir"
   covered by `trusted_cmds`, so it always prompts (with no trust option, since
   there's nothing to scope a grant to). Add `ls` to the trusted list and `ls -la`
   runs unprompted; `ls > f`, `ls $(x)`, and `for …; do ls; done` do not.
+- **A plain read needs no grant.** `tool.IsReadOnly` covers a small closed set
+  (`ls`, `cat`, `head`, `tail`, `wc`, `stat`, `file`, `grep`, `rg`, `diff`, `du`,
+  `df`, `whoami`, `uname`, `pwd`) on the same split, so `cat main.go` and
+  `head -50 x | tail -10` run unprompted without `trusted_cmds`. It excludes
+  everything with an execution surface: `find` (`-exec`), `sed`/`git` (write
+  and run flags), and `rg --pre`, which is checked by name. A write redirect, a
+  substitution, or a construct makes the segment nameless and still prompts.
   Navigation builtins (`cd`, `pushd`, `popd`) are exempt — they run no external
   code, so they need no grant and are never offered for trust — which is why
   `cd /tmp && ls` asks only about `ls` while `cd /x && echo y > f` still asks.

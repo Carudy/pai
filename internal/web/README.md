@@ -297,7 +297,13 @@ rejected; there is no URL authentication.
   queued normally; mail and probes never resume it.
 - `GET /api/history?name=...&offset=0&limit=100`: `runner.History` (native core
   turn keys `Role`, `Kind`, `Content`, `At`, `Seq`, plus `essential` when set;
-  metadata uses runner's JSON tags).
+  metadata uses runner's JSON tags). An accepted assistant reply also carries the
+  loop's parsed envelope — `action`, `toolname`, `reason`, and `payload` (the
+  string itself for the common case, JSON for a structured argument) — computed by
+  `chat.ParseResponse` where the backend runs. The browser therefore never parses
+  protocol JSON: two parsers drifted once and a few stored replies rendered as raw
+  JSON. A turn the parser rejects has no `action`, and `Content` is then the only
+  text to show.
 - `GET /api/context?name=...&offset=0&limit=100`: `runner.ContextView` — the
   message list the session would send: the role's system `head`, one `cards`
   entry per stored turn (`original`, `sent`, a `state` of `sent` | `elided` |
@@ -417,11 +423,63 @@ a DOM fragment with a strict Markdown tag/attribute allowlist; the UI appends it
 without assigning unsanitized `innerHTML`. Scripts, images, SVG, MathML, styles,
 iframes, and forms are disallowed. Links allow only absolute HTTP(S) URLs and get
 `target="_blank"` and `rel="noopener noreferrer"`. Missing/unsupported libraries,
-parser errors, and replies over 100,000 characters fall back to literal text.
+parser errors, and replies over 400,000 characters fall back to literal text —
+and the fallback names its cause once in the browser console, because a silent
+degrade once made every reply look unrendered with nothing to diagnose.
+
+A compaction **summary** checkpoint is its own card: the stored internal label
+`[conversation summary so far]` becomes the heading and the body renders as
+Markdown like any other model prose. Every other reply renders from the envelope
+`/api/history` already parsed (`action`/`payload`/`reason`), so the UI holds no
+protocol-JSON parser of its own.
+
+### Screen sizes
+
+The page is one grid: sessions, conversation, context/logs. Below 1150px the two
+side columns become **drawers** over the conversation, opened by the header's
+`Sessions` and `Context` buttons; below 800px the conversation is the only column.
+A drawer never covers the header that opened it — the panels start at
+`--drawer-top`, a variable the phone breakpoint raises for its taller header — so
+the same button always closes it, and `#scrim` (a dimmed, tap-to-dismiss layer) and
+Escape are two more ways out. `Escape` and the scrim both call `closeDrawers`; the
+header button's `aria-expanded` is the single source of truth for whether one is
+open.
+
+A phone has too little height to spend on chrome, so it starts **compact** and
+remembers the choice per browser:
+
+- the header actions drop their words (`Sessions`, `Context`) and keep an icon;
+- the session settings grid starts collapsed (`pai.config-collapsed`);
+- the composer keeps its textarea and Send/Cancel, and folds the trust switches
+  and the two occasional replies (`Apply plan`, `Steer`) behind an
+  `Options & trust` button (`pai.composer-collapsed`). Send and Cancel are never
+  folded — they are the only way to act;
+- the timeline takes the full width instead of the wide layout's fixed reading
+  column.
+
+The breakpoint is read in JS through `matchMedia('(max-width: 800px)')`, the same
+value the CSS uses, so the two cannot disagree. A resize or rotation re-runs
+`applyLayoutDefaults`; a stored choice always wins over the derived default, and
+the default itself is never written to storage (otherwise a desktop visit would
+lock a phone open).
 Other model/history/event content uses DOM textContent. It keeps a
 bounded live event pane, renders assistant JSON readably, displays tool-call
 Diff previews and reply cards, and replaces history on state refresh rather
-than treating transient SSE output as durable turns. Turn cards show their
+than treating transient SSE output as durable turns.
+
+A **tool card** is one step, so it stays short: a badge line naming the tool, the
+call itself (the numbered command, the path, or the labelled payload fields), and
+at most one disclosure. `app.js` parses the stored observation header
+(`[exec result]: exit code 0`, `[read result]` …) into a **status chip** on the
+badge line — `exit 1` (tinted red), `12–40 of 213`, `2 occurrences · line 7`,
+`new file · 3 lines`, `skipped`, `running…` — and the body becomes a single
+`Output` disclosure. The old card printed the result under `Result` *and* the same
+bytes under `Execution log`, and a `Raw details` JSON block showed nothing but the
+working directory; those are gone. `dir` is now a muted `in /path` caption above
+the command, an edit's `old_string`/`new_string` render as one patch (removed lines
+then added), and a `write` folds its content into one `Content` disclosure. A live
+step writes into the same `Output`, and once the stored result arrives the live
+copy is not drawn beside it. Turn cards show their
 `turn.At` timestamp, and token counts are compacted to `k`/`M`. The right-hand
 panel has two tabs. **Context** holds the context figure, **Compress now**, and
 the context feed — finished reasoning blocks and the model output stream, never
