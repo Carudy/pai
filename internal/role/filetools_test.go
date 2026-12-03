@@ -288,6 +288,23 @@ func TestRunReadWindow(t *testing.T) {
 	}
 }
 
+// A bare path string is the read payload's short form, so the common call needs no
+// braces: the same courtesy execute gives a bare command. It reads from the start
+// with the default window.
+func TestRunReadAcceptsABarePathString(t *testing.T) {
+	path := writeTemp(t, "alpha\nbeta\n")
+	rt := &Runtime{Observer: &fakeObserver{}, Prompter: stubPrompter{}, Logger: nopLogger{}}
+
+	raw, _ := json.Marshal(path)
+	out, err := runRead(context.Background(), &config.UserConfig{}, rt, "r", raw)
+	if err != nil {
+		t.Fatalf("runRead with a string payload: %v", err)
+	}
+	if !strings.Contains(out, "alpha") || !strings.Contains(out, "beta") {
+		t.Errorf("string payload did not read the file:\n%s", out)
+	}
+}
+
 // A binary file is refused rather than fed to the model.
 func TestRunReadRefusesBinary(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bin")
@@ -299,5 +316,63 @@ func TestRunReadRefusesBinary(t *testing.T) {
 	raw, _ := json.Marshal(readPayload{Path: path})
 	if _, err := runRead(context.Background(), &config.UserConfig{}, rt, "r", raw); err == nil {
 		t.Fatal("expected a binary-file error")
+	}
+}
+
+// An edit reports the new total and the region around the change, so confirming
+// it landed does not need a follow-up read.
+func TestRunEditReportsChangedRegion(t *testing.T) {
+	path := writeTemp(t, "one\ntwo\nthree\nfour\nfive\nsix\nseven\n")
+	rt := testEditRuntime(true)
+
+	out, err := runEdit(context.Background(), &config.UserConfig{}, rt, "r",
+		editPayloadJSON(t, editPayload{Path: path, OldString: "four", NewString: "FOUR"}))
+	if err != nil {
+		t.Fatalf("runEdit: %v", err)
+	}
+	if !strings.Contains(out, "LINES: 7") {
+		t.Errorf("missing the new total:\n%s", out)
+	}
+	if !strings.Contains(out, "CHANGED:") {
+		t.Fatalf("missing the changed region:\n%s", out)
+	}
+	// The changed line is marked, and three lines either side are shown.
+	if !strings.Contains(out, ">     4\tFOUR") {
+		t.Errorf("the changed line is not marked:\n%s", out)
+	}
+	if !strings.Contains(out, "      1\tone") || !strings.Contains(out, "      7\tseven") {
+		t.Errorf("the window should reach three lines each way:\n%s", out)
+	}
+}
+
+// A .go file that is not gofmt-clean is reported, never rewritten: the user
+// approved exact bytes, so reformatting after approval would break that review.
+func TestRunWriteReportsUnformattedGo(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "x.go")
+	rt := testEditRuntime(true)
+
+	raw, _ := json.Marshal(writePayload{Path: path, Content: "package x\nfunc  F( ) {}\n"})
+	out, err := runWrite(context.Background(), &config.UserConfig{}, rt, "r", raw)
+	if err != nil {
+		t.Fatalf("runWrite: %v", err)
+	}
+	if !strings.Contains(out, "GOFMT: not formatted") {
+		t.Errorf("an unformatted file should be reported:\n%s", out)
+	}
+	got, _ := os.ReadFile(path)
+	if string(got) != "package x\nfunc  F( ) {}\n" {
+		t.Errorf("the approved bytes were rewritten: %q", got)
+	}
+
+	// A formatted file adds no note at all.
+	path2 := filepath.Join(dir, "y.go")
+	raw, _ = json.Marshal(writePayload{Path: path2, Content: "package x\n"})
+	out, err = runWrite(context.Background(), &config.UserConfig{}, rt, "r", raw)
+	if err != nil {
+		t.Fatalf("runWrite: %v", err)
+	}
+	if strings.Contains(out, "GOFMT") {
+		t.Errorf("a clean file should not mention formatting:\n%s", out)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"go/format"
 
 	"os"
 	"path/filepath"
@@ -73,7 +74,13 @@ func decodeFilePayload(payload json.RawMessage, target any, required ...string) 
 
 func runRead(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason string, payload json.RawMessage) (string, error) {
 	var p readPayload
-	if _, err := decodeFilePayload(payload, &p, "path"); err != nil {
+	// A bare string is the path, the same courtesy execute gives a bare command:
+	// the common call needs no braces, so it costs no escaping mistakes.
+	if trimmed := bytes.TrimSpace(payload); len(trimmed) > 0 && trimmed[0] == '"' {
+		if err := json.Unmarshal(trimmed, &p.Path); err != nil {
+			return "", fmt.Errorf("read payload: %w", err)
+		}
+	} else if _, err := decodeFilePayload(payload, &p, "path"); err != nil {
 		return "", fmt.Errorf("read payload: %w", err)
 	}
 	if strings.TrimSpace(p.Path) == "" {
@@ -251,10 +258,18 @@ func runEdit(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason st
 	}
 	grantFilePathTrust(rt, choice, dir, snapshot.parent)
 	rt.Observer.ToolResult(core.ToolResult{OK: true, Message: "edited " + p.Path})
-	out := fmt.Sprintf("[edit result]\nFILE: %s\nREPLACED: %s\nFIRST_CHANGED_LINE: %d", p.Path, countNoun(plan.Replacements, "occurrence"), plan.FirstLine)
+	out := fmt.Sprintf("[edit result]\nFILE: %s\nREPLACED: %s\nFIRST_CHANGED_LINE: %d\nLINES: %d",
+		p.Path, countNoun(plan.Replacements, "occurrence"), plan.FirstLine, lineCount(plan.Content))
+	// Show the region around the change: without it the model reads the file
+	// again just to confirm the edit landed where it meant, which is a whole call
+	// for bytes it already had.
+	if region := changedRegion(plan.Content, plan.FirstLine, 3); region != "" {
+		out += "\n" + region
+	}
 	if plan.LineEndingAdjusted {
 		out += "\nMATCH: CRLF/LF differences tolerated; replacement line endings follow the matched range or uniform file style."
 	}
+	out += gofmtNote(snapshot.Path, plan.Content)
 	return out, nil
 }
 
@@ -307,7 +322,7 @@ func runWrite(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason s
 	}
 	grantFilePathTrust(rt, choice, dir, target.parent)
 	rt.Observer.ToolResult(core.ToolResult{OK: true, Message: "created " + p.Path})
-	return fmt.Sprintf("[write result]\nFILE: %s\nCREATED: %s", p.Path, countNoun(n, "line")), nil
+	return fmt.Sprintf("[write result]\nFILE: %s\nCREATED: %s%s", p.Path, countNoun(n, "line"), gofmtNote(p.Path, p.Content)), nil
 }
 
 // A rejected/stale operation must not grant trust to a substituted directory.
@@ -332,6 +347,36 @@ func diffNewFile(content string) string {
 	return strings.TrimRight(w.body.String(), "\n")
 }
 
+// changedRegion renders the lines around a change, numbered like the read tool's
+// output, so the model can see the landing without a follow-up read. It is a
+// window, not the file: three lines either side, and "" when there is nothing to
+// show (a line number outside the content, which a plan should never produce).
+func changedRegion(content string, firstLine, context int) string {
+	if firstLine < 1 {
+		return ""
+	}
+	lines := strings.Split(content, "\n")
+	// A trailing newline yields a final empty element; it is not a line.
+	if n := len(lines); n > 0 && lines[n-1] == "" {
+		lines = lines[:n-1]
+	}
+	if firstLine > len(lines) {
+		return ""
+	}
+	start := max(1, firstLine-context)
+	end := min(len(lines), firstLine+context)
+	var b strings.Builder
+	b.WriteString("CHANGED:\n")
+	for i := start; i <= end; i++ {
+		marker := " "
+		if i == firstLine {
+			marker = ">"
+		}
+		fmt.Fprintf(&b, "%s %5d\t%s\n", marker, i, lines[i-1])
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
 func lineCount(s string) int {
 	if s == "" {
 		return 0
@@ -348,4 +393,24 @@ func countNoun(n int, noun string) string {
 		return fmt.Sprintf("1 %s", noun)
 	}
 	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// gofmtNote reports whether a .go file the tool just wrote is not gofmt-clean.
+//
+// It reports rather than rewrites: the user approved exact bytes, and reformatting
+// them after approval would silently break that review. A note costs one line and
+// removes the "did it land formatted?" read — `make verify` still fails the build
+// later if it was missed, but this catches it in the same step.
+func gofmtNote(path, content string) string {
+	if filepath.Ext(path) != ".go" {
+		return ""
+	}
+	formatted, err := format.Source([]byte(content))
+	if err != nil {
+		return "\nGOFMT: file does not parse; formatting was not checked"
+	}
+	if !bytes.Equal(formatted, []byte(content)) {
+		return "\nGOFMT: not formatted; run gofmt -w " + path
+	}
+	return ""
 }
