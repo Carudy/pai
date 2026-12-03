@@ -597,6 +597,20 @@ single.run('renderTurns(' + JSON.stringify([
 assert.equal(descendants(single.get('history')).filter(n => /\bcall-item\b/.test(n.className)).length, 0, 'a single call is not wrapped in a batch block');
 assert.match(single.get('history').textContent, /read/, 'and still shows its tool name');
 
+// A multi-file edit result is one card: the chip states how many files and how many
+// replacements, and the per-file blocks (each with its own path and changed region)
+// stay in the body rather than being flattened into the first file's fields.
+const multi = browser();
+multi.run('renderTurns(' + JSON.stringify([
+  call('edit', {files: [{path: '/w/a.go', edits: []}, {path: '/w/b.go', edits: []}]}),
+  result('[edit result]\nFILES: 2\nREPLACED: 3 occurrences\n\nFILE: /w/a.go\nFIRST_CHANGED_LINE: 4\nLINES: 20\nCHANGED:\n>     4\talpha\n\nFILE: /w/b.go\nFIRST_CHANGED_LINE: 9\nLINES: 30\nCHANGED:\n>     9\tbeta'),
+]) + ')');
+const multiCard = multi.get('history').children[0];
+assert.equal(descendants(multiCard).find(n => /\btool-status\b/.test(n.className)).textContent, '2 files · 3 occurrences');
+assert.ok(descendants(multiCard).some(n => n.tag === 'pre' && n.textContent.includes('/w/a.go')), 'the first file block is shown');
+assert.ok(descendants(multiCard).some(n => n.tag === 'pre' && n.textContent.includes('/w/b.go')), 'and the second, not swallowed by a single-value field map');
+assert.equal(descendants(multiCard).filter(n => n.tag === 'summary' && n.textContent === 'Output').length, 1, 'still one Output disclosure');
+
 // A chained command in a chat card is numbered at its operators, like the CLI,
 // rather than arriving as one long wrapped line. A single command stays plain.
 const commands = browser();

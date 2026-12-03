@@ -9,8 +9,8 @@
 # The Go implementation is registered under this name in internal/role/tools.go.
 
 name        = "edit"
-brief       = "apply precise, non-overlapping replacements to one file"
-shape       = "{\"path\": \"<file>\", \"old_string\": \"<exact>\", \"new_string\": \"<replacement>\"}  or  {\"path\": \"<file>\", \"edits\": [{\"old_string\": \"<exact>\", \"new_string\": \"<replacement>\"}]}"
+brief       = "apply precise, non-overlapping replacements to one or more files"
+shape       = "{\"path\", \"old_string\", \"new_string\"}  or  {\"path\", \"edits\": [...]}  or  {\"files\": [{\"path\", \"edits\": [...]}]}"
 description = '''
 Replace an exact block of text in a file, leaving the rest untouched. Prefer it
 over `sed -i` or a here-doc: it fails loudly when the text is missing or
@@ -40,6 +40,14 @@ BOM are preserved. The file/parent identity, contents, and permissions are check
 again after approval: if changed, read the current file and request a fresh edit.
 Success reports the first changed line. Diff previews are bounded and mark
 omitted content; approval still applies to the entire proposed change.
+
+For the SAME change across several files, use "files": one approval, one tool
+result. Every file is planned against its own original before anything is
+written, so a bad entry aborts the whole batch with nothing changed. Files commit
+in order; if a write fails part way, the result says exactly how many were already
+changed and those are kept (a rollback would need its own approval). Each file
+gets its own report entry with its changed region, so confirming the batch does
+not need a follow-up read. 1–10 files, 50 edits each.
 '''
 schema = '''
 {
@@ -55,4 +63,12 @@ OR, for disjoint changes in one file:
     {"old_string": "unique original text", "new_string": "replacement", "replace_all": false}
   ]
 }
+OR, for the same change in several files (one approval, one result):
+{
+  "files": [
+    {"path": "first file", "edits": [{"old_string": "...", "new_string": "..."}]},
+    {"path": "second file", "edits": [{"old_string": "...", "new_string": "..."}]}
+  ]
+}
+A "files" payload takes nothing else beside it.
 '''

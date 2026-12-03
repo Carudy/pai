@@ -20,12 +20,18 @@ function toolObservation(content) {
   if (!m) return {chip: '', body: text, ok: true};
   const kind = m[1].toLowerCase();
   const status = m[2].trim();
-  // Keys the tools write on their own lines, before the body proper.
+  // Keys the tools write on their own lines, before the body proper. The scan
+  // ends at a blank line or at the first key that repeats: a multi-file result has
+  // one `FILE:`/`FIRST_CHANGED_LINE:` per file, and those belong to the body where
+  // they read as per-file blocks, not to a field map that can hold only the first.
   const fields = {};
   const body = [];
+  let scanning = true;
   for (const line of rest.split('\n')) {
-    const kv = /^([A-Z][A-Z_ ]{2,}):\s*(.*)$/.exec(line);
+    if (scanning && line.trim() === '') { scanning = false; body.push(line); continue; }
+    const kv = scanning && /^([A-Z][A-Z_ ]{2,}):\s*(.*)$/.exec(line);
     if (kv && !Object.prototype.hasOwnProperty.call(fields, kv[1])) { fields[kv[1]] = kv[2]; continue; }
+    if (kv) scanning = false;
     body.push(line);
   }
   const joined = body.join('\n');
@@ -43,8 +49,12 @@ function toolObservation(content) {
     else if (fields.LINES) chip = fields.LINES.trim();
   } else if (kind === 'edit') {
     if (/DECLINED/i.test(rest)) { chip = 'skipped'; good = false; }
-    else if (fields.REPLACED) chip = fields.REPLACED;
-    if (fields.FIRST_CHANGED_LINE && fields.FIRST_CHANGED_LINE !== '0') chip += ' · line ' + fields.FIRST_CHANGED_LINE;
+    else if (fields.FILES) {
+      // A batch reports the file count first; the per-file line lives in its block.
+      const files = Number(fields.FILES) || 0;
+      chip = files + (files === 1 ? ' file' : ' files') + (fields.REPLACED ? ' · ' + fields.REPLACED : '');
+    } else if (fields.REPLACED) chip = fields.REPLACED;
+    if (!fields.FILES && fields.FIRST_CHANGED_LINE && fields.FIRST_CHANGED_LINE !== '0') chip += ' · line ' + fields.FIRST_CHANGED_LINE;
   } else if (kind === 'write') {
     if (/DECLINED/i.test(rest)) { chip = 'skipped'; good = false; }
     else if (fields.CREATED) chip = 'new file · ' + fields.CREATED;

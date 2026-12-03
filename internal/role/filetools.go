@@ -36,12 +36,28 @@ type readPayload struct {
 }
 
 type editPayload struct {
-	Path       string     `json:"path"`
-	OldString  string     `json:"old_string"`
-	NewString  string     `json:"new_string"`
-	ReplaceAll bool       `json:"replace_all"`
-	Edits      []fileEdit `json:"edits,omitempty"`
+	Path       string          `json:"path"`
+	OldString  string          `json:"old_string"`
+	NewString  string          `json:"new_string"`
+	ReplaceAll bool            `json:"replace_all"`
+	Edits      []fileEdit      `json:"edits,omitempty"`
+	Files      []batchEditFile `json:"files,omitempty"`
 }
+
+// batchEditFile is one file's share of a multi-file edit.
+type batchEditFile struct {
+	Path  string     `json:"path"`
+	Edits []fileEdit `json:"edits"`
+}
+
+// Bounds on a multi-file edit. They exist for the same reason the per-file ones
+// do: one approval must stay reviewable, and a batch must not become a script.
+const (
+	batchEditMaxFiles   = 10
+	batchEditMaxEdits   = 50
+	batchEditPreviewMax = 32 << 10
+	batchEditReportMax  = 8 << 10
+)
 
 type writePayload struct {
 	Path    string `json:"path"`
@@ -186,6 +202,15 @@ func runRead(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason st
 }
 
 func runEdit(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason string, payload json.RawMessage) (string, error) {
+	// A multi-file edit is a different shape, so it is detected before the
+	// single-file decode: that decode requires "path" and refuses unknown fields,
+	// which is exactly what should happen to anything that is neither shape.
+	var probe map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &probe); err == nil {
+		if _, ok := probe["files"]; ok {
+			return runBatchEdit(ctx, cfg, rt, reason, probe)
+		}
+	}
 	var p editPayload
 	fields, err := decodeFilePayload(payload, &p, "path")
 	if err != nil {
@@ -271,6 +296,162 @@ func runEdit(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason st
 	}
 	out += gofmtNote(snapshot.Path, plan.Content)
 	return out, nil
+}
+
+// runBatchEdit applies one plan across several files. It exists because the
+// alternative costs a whole model round trip per file: the same change in three
+// places is one decision, and approving it three times teaches the user to stop
+// reading the diffs.
+//
+// The safety model is the single-file one, repeated per file: each snapshot is
+// captured and planned BEFORE approval (so the diff the user sees is the plan that
+// runs), and each commit rechecks its snapshot. What is different is the failure
+// mode: files commit in order, and the first failure stops the batch and reports
+// exactly which files were and were not changed. A partial batch is reported, not
+// hidden — the alternative is a rollback that would itself need a second approval.
+func runBatchEdit(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason string, fields map[string]json.RawMessage) (string, error) {
+	for key := range fields {
+		if key != "files" {
+			return "", fmt.Errorf("edit payload: a multi-file edit takes only `files`; %q does not belong beside it", key)
+		}
+	}
+	var files []batchEditFile
+	if err := json.Unmarshal(fields["files"], &files); err != nil {
+		return "", fmt.Errorf("edit payload: files: %w", err)
+	}
+	if len(files) == 0 || len(files) > batchEditMaxFiles {
+		return "", fmt.Errorf("edit files needs 1–%d entries", batchEditMaxFiles)
+	}
+
+	type planned struct {
+		path     string
+		snapshot *fileSnapshot
+		plan     editPlan
+	}
+	var plans []planned
+	seen := make(map[string]bool, len(files))
+	total := 0
+	for i, file := range files {
+		if strings.TrimSpace(file.Path) == "" {
+			return "", fmt.Errorf("edit files[%d] needs a non-empty path", i)
+		}
+		path := rt.resolvePath(file.Path)
+		if seen[path] {
+			return "", fmt.Errorf("edit files[%d] repeats %s; give each file one entry with all of its edits", i, path)
+		}
+		seen[path] = true
+		snapshot, err := captureFileSnapshot(ctx, path)
+		if err != nil {
+			return "", fmt.Errorf("edit %s: %w", path, err)
+		}
+		plan, err := planFileEdits(string(snapshot.Data), file.Edits)
+		if err != nil {
+			return "", fmt.Errorf("edit %s: %w", path, err)
+		}
+		total += plan.Replacements
+		plans = append(plans, planned{path: path, snapshot: snapshot, plan: plan})
+	}
+
+	// One card for the batch: the target names how many files, the detail how many
+	// replacements, and the body concatenates each file's own diff.
+	var preview strings.Builder
+	for _, p := range plans {
+		if preview.Len() > 0 {
+			preview.WriteString("\n\n")
+		}
+		fmt.Fprintf(&preview, "── %s ──\n%s", p.path, p.plan.Diff)
+	}
+	diff := preview.String()
+	if len(diff) > batchEditPreviewMax {
+		diff = diff[:batchEditPreviewMax] + "\n… preview truncated; every planned file is still approved as one operation"
+	}
+	trusted := true
+	for _, p := range plans {
+		if !tool.IsTrustedPathAt(p.snapshot.Path, rt.trustedPaths(cfg), rt.WorkingDir) {
+			trusted = false
+			break
+		}
+	}
+	rt.Observer.ToolCall(core.ToolCall{
+		Name:    "edit",
+		Target:  fmt.Sprintf("%d files", len(plans)),
+		Detail:  fmt.Sprintf("replace %s across %s", countNoun(total, "occurrence"), countNoun(len(plans), "file")),
+		Reason:  reason,
+		Diff:    diff,
+		Trusted: trusted,
+	})
+	choice := core.TrustOnce
+	if !trusted {
+		dirs := make([]string, 0, len(plans))
+		for _, p := range plans {
+			dirs = append(dirs, filepath.Dir(p.snapshot.Path))
+		}
+		var err error
+		choice, err = confirmPath(rt, fmt.Sprintf("Apply this edit to %s?", countNoun(len(plans), "file")), commonDir(dirs))
+		if err != nil {
+			return "", fmt.Errorf("user interaction error: %w", err)
+		}
+		if choice == core.TrustDeny {
+			rt.Observer.ToolResult(core.ToolResult{Skipped: true, Message: "Skipped"})
+			return fmt.Sprintf("[edit skipped]\nFILES: %d\nUSER DECLINED: no file was changed.", len(plans)), nil
+		}
+	}
+
+	// Commit in plan order. A failure stops the batch: the remaining files were
+	// planned against a world the failed one was meant to make, and carrying on
+	// would apply half a change with no record of the intent.
+	committed := 0
+	for _, p := range plans {
+		if err := p.snapshot.commit(ctx, []byte(p.plan.Content)); err != nil {
+			rt.Observer.ToolResult(core.ToolResult{Message: fmt.Sprintf("applied %d of %d files, then %s failed", committed, len(plans), p.path)})
+			return "", fmt.Errorf("edit %s: %w; %d of %d file(s) were changed before it and were kept", p.path, err, committed, len(plans))
+		}
+		committed++
+		grantFilePathTrust(rt, choice, filepath.Dir(p.snapshot.Path), p.snapshot.parent)
+	}
+	rt.Observer.ToolResult(core.ToolResult{OK: true, Message: fmt.Sprintf("edited %s", countNoun(len(plans), "file"))})
+
+	var out strings.Builder
+	fmt.Fprintf(&out, "[edit result]\nFILES: %d\nREPLACED: %s", len(plans), countNoun(total, "occurrence"))
+	for _, p := range plans {
+		fmt.Fprintf(&out, "\n\nFILE: %s\nFIRST_CHANGED_LINE: %d\nLINES: %d", p.path, p.plan.FirstLine, lineCount(p.plan.Content))
+		if region := changedRegion(p.plan.Content, p.plan.FirstLine, 2); region != "" {
+			out.WriteString("\n")
+			out.WriteString(region)
+		}
+		if p.plan.LineEndingAdjusted {
+			out.WriteString("\nMATCH: CRLF/LF differences tolerated for this file.")
+		}
+		out.WriteString(gofmtNote(p.snapshot.Path, p.plan.Content))
+		if out.Len() > batchEditReportMax {
+			out.WriteString("\n… report truncated; read the remaining files to confirm their regions")
+			break
+		}
+	}
+	return out.String(), nil
+}
+
+// commonDir is the deepest directory that contains every path, i.e. the narrowest
+// grant a multi-file approval can honestly ask for. It walks up from the first
+// path while the others no longer share the prefix.
+func commonDir(dirs []string) string {
+	if len(dirs) == 0 {
+		return ""
+	}
+	common := dirs[0]
+	for _, dir := range dirs[1:] {
+		for common != "" && !strings.HasPrefix(dir+string(filepath.Separator), common+string(filepath.Separator)) {
+			parent := filepath.Dir(common)
+			if parent == common {
+				return common
+			}
+			common = parent
+		}
+		if common == "" {
+			return ""
+		}
+	}
+	return common
 }
 
 func runWrite(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason string, payload json.RawMessage) (string, error) {

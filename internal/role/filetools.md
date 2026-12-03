@@ -73,6 +73,28 @@ Several disjoint changes to one file use a batch:
 }
 ```
 
+For the same change across several files, one payload covers them all:
+
+```json
+{
+  "files":[
+    {"path":"first file","edits":[{"old_string":"...","new_string":"..."}]},
+    {"path":"second file","edits":[{"old_string":"...","new_string":"..."}]}
+  ]
+}
+```
+
+A `files` payload takes nothing beside it, allows 1–10 files (50 edits each), and
+repeats no path. Every file is captured and planned against its own original
+before approval, so the diff reviewed is the plan that runs and one bad entry
+aborts the batch with nothing written. Approval is one card (a concatenated
+diff); the trust asked for is the narrowest directory covering every file.
+Commit is per file in order, and a failure part way **reports how many files were
+already changed and keeps them** — a rollback would itself need approval, and
+silently discarding a reviewed change is worse than saying what happened. The
+result carries one entry per file (path, first changed line, total lines, changed
+region), bounded so a large batch cannot flood the context.
+
 Never mix these shapes. Each array entry matches the **original file**, independent
 of array order. A batch allows 1–50 edits and at most 10000 replacement sites.
 Missing, ambiguous, self-overlapping, or mutually overlapping ranges fail before

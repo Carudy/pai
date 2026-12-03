@@ -376,3 +376,114 @@ func TestRunWriteReportsUnformattedGo(t *testing.T) {
 		t.Errorf("a clean file should not mention formatting:\n%s", out)
 	}
 }
+
+// One batch applies to every file, and the report names each file's own region so
+// the model need not re-read any of them to confirm the landing.
+func TestRunBatchEditAppliesEveryFile(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "a.txt")
+	second := filepath.Join(dir, "b.txt")
+	for path, body := range map[string]string{first: "alpha\nbeta\n", second: "one\ntwo\n"} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rt := testEditRuntime(true)
+
+	raw, _ := json.Marshal(map[string]any{"files": []map[string]any{
+		{"path": first, "edits": []fileEdit{{OldString: "beta", NewString: "BETA"}}},
+		{"path": second, "edits": []fileEdit{{OldString: "two", NewString: "TWO"}}},
+	}})
+	out, err := runEdit(context.Background(), &config.UserConfig{}, rt, "r", raw)
+	if err != nil {
+		t.Fatalf("runEdit: %v", err)
+	}
+	for _, want := range []string{"FILES: 2", "REPLACED: 2 occurrences", first, second, "BETA", "TWO"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("report missing %q:\n%s", want, out)
+		}
+	}
+	for path, want := range map[string]string{first: "alpha\nBETA\n", second: "one\nTWO\n"} {
+		got, _ := os.ReadFile(path)
+		if string(got) != want {
+			t.Errorf("%s = %q, want %q", path, got, want)
+		}
+	}
+}
+
+// Nothing is written when one file fails to plan: each file is planned against its
+// own original before any commit, so a bad entry cannot leave the batch half done.
+func TestRunBatchEditPlansBeforeWriting(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.txt")
+	bad := filepath.Join(dir, "bad.txt")
+	os.WriteFile(good, []byte("alpha\n"), 0o644)
+	os.WriteFile(bad, []byte("one\n"), 0o644)
+	rt := testEditRuntime(true)
+
+	raw, _ := json.Marshal(map[string]any{"files": []map[string]any{
+		{"path": good, "edits": []fileEdit{{OldString: "alpha", NewString: "ALPHA"}}},
+		{"path": bad, "edits": []fileEdit{{OldString: "absent", NewString: "x"}}},
+	}})
+	if _, err := runEdit(context.Background(), &config.UserConfig{}, rt, "r", raw); err == nil {
+		t.Fatal("a failed plan should fail the whole batch")
+	}
+	if got, _ := os.ReadFile(good); string(got) != "alpha\n" {
+		t.Errorf("the first file was written before the second failed: %q", got)
+	}
+}
+
+// A declined approval changes nothing and says so once, not per file.
+func TestRunBatchEditDeclinedWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.txt")
+	os.WriteFile(path, []byte("alpha\n"), 0o644)
+	rt := testEditRuntime(false)
+
+	raw, _ := json.Marshal(map[string]any{"files": []map[string]any{
+		{"path": path, "edits": []fileEdit{{OldString: "alpha", NewString: "ALPHA"}}},
+	}})
+	out, err := runEdit(context.Background(), &config.UserConfig{}, rt, "r", raw)
+	if err != nil {
+		t.Fatalf("a declined batch is not an error: %v", err)
+	}
+	if !strings.Contains(out, "USER DECLINED") {
+		t.Errorf("outcome = %q", out)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "alpha\n" {
+		t.Errorf("a declined batch changed the file: %q", got)
+	}
+}
+
+// The two shapes are exclusive, and neither tolerates a field it does not know.
+func TestRunBatchEditRejectsMixedShapes(t *testing.T) {
+	rt := testEditRuntime(true)
+	for _, raw := range []string{
+		`{"files":[{"path":"a","edits":[{"old_string":"x","new_string":"y"}]}],"path":"a"}`,
+		`{"files":[]}`,
+		`{"files":[{"path":""}]}`,
+	} {
+		if _, err := runEdit(context.Background(), &config.UserConfig{}, rt, "r", json.RawMessage(raw)); err == nil {
+			t.Errorf("%s should be refused", raw)
+		}
+	}
+}
+
+// The trust a multi-file edit asks for is the narrowest directory covering every
+// file, not the filesystem root just because the files are far apart.
+func TestCommonDir(t *testing.T) {
+	sep := string(filepath.Separator)
+	for _, tc := range []struct {
+		dirs []string
+		want string
+	}{
+		{[]string{"/w/a" + sep + "x", "/w/a" + sep + "y"}, "/w/a"},
+		{[]string{"/w/a" + sep + "x", "/w/b" + sep + "y"}, "/w"},
+		{[]string{"/w/a", "/w/ab"}, "/w"},
+		{[]string{"/w"}, "/w"},
+	} {
+		if got := commonDir(tc.dirs); got != filepath.FromSlash(tc.want) {
+			t.Errorf("commonDir(%v) = %q, want %q", tc.dirs, got, filepath.FromSlash(tc.want))
+		}
+	}
+}
