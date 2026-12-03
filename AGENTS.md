@@ -145,6 +145,18 @@ HOME=/tmp/paihome /tmp/pai "list the current dir"
   not the HTML a full browser would produce.
 - **Finish with `make verify`.** Not a hand-assembled build/vet/test/harness set.
 
+## Knowing what actually costs time
+
+`scripts/batch-stats.py` reads an exported transcript (`pai session export <name>
+--format jsonl`) and reports how many tool calls batching could have merged. Run
+it before widening the batch cap or building parallelism: across five real
+sessions it found 2.3–2.8% of calls, because most runs are read-then-mutate chains
+where each call depends on the last result. The measured lever was the
+locate-then-read pattern (72 `rg` → `sed` pairs in one session), not batching.
+
+`pai serve --debug-log` publishes one `tool <name>: <duration> (<outcome>)` line
+per finished call, so a slow session can be told apart from a slow model.
+
 ## Style to preserve
 
 - **Comments explain *why*, not *what*.** Document intent, invariants, and
