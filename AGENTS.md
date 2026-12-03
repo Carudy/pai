@@ -56,6 +56,13 @@ Machine-specific gotchas that waste time if ignored:
   the directory and `index.html`; the harness asserts they agree, in prefix order.
 - **`timeout` is not on PATH on macOS** (use `gtimeout`, or a bounded tool
   timeout); its absence once silently made a command look like it succeeded.
+- **A quarantined binary is SIGKILLed, not refused with a message.** `pai -v`
+  printing `Killed: 9` (exit 137) means the installed file carries
+  `com.apple.quarantine`; its ad-hoc signature still verifies, so `codesign` says
+  nothing is wrong. The attribute lives on the path's inode, not in the binary:
+  `xattr -d com.apple.quarantine <path>` on a *copy* works while deleting it from
+  the original can appear to do nothing. `make local` now replaces the inode and
+  strips it; if it recurs, inspect the directory entry, not the code.
 
 ## Validation — fast feedback first
 

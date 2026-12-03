@@ -24,9 +24,17 @@ install:
 
 # Build and copy the binary into BINDIR (default ~/.local/bin) for local use.
 # `make local BINDIR=/usr/local/bin` to deploy elsewhere.
+#
+# The copy replaces the inode rather than being written through it, and it strips
+# macOS's quarantine attribute: a binary carrying it is SIGKILLed on launch ("Killed:
+# 9", exit 137) even though its ad-hoc signature verifies. The attribute can reach a
+# directory entry from a transfer or sync outside PAI, and an existing inode keeps it
+# across `install`. `xattr` is BSD-only, so the strip is best effort.
 local: build
 	install -d "$(BINDIR)"
+	rm -f "$(BINDIR)/$(BINARY)"
 	install -m 0755 $(BINARY) "$(BINDIR)/$(BINARY)"
+	-@xattr -d com.apple.quarantine "$(BINDIR)/$(BINARY)" 2>/dev/null || true
 
 # Pre-fill the module cache. Run once after changing dependencies: without it,
 # the first build can stall for ~30s if the module proxy is unreachable. Uses
