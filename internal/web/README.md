@@ -477,7 +477,14 @@ badge line — `exit 1` (tinted red), `12–40 of 213`, `2 occurrences · line 7
 bytes under `Execution log`, and a `Raw details` JSON block showed nothing but the
 working directory; those are gone. `dir` is now a muted `in /path` caption above
 the command, an edit's `old_string`/`new_string` render as one patch (removed lines
-then added), and a `write` folds its content into one `Content` disclosure. A live
+then added), and a `write` folds its content into one `Content` disclosure.
+
+A **batch** reply (`calls`) is still one card: the badge says `⚙ N calls` and each
+call gets its own block — its own name, its own status chip, its own `Output` — so
+a run of results reads against the calls that produced them. `attachToolOutput`
+takes the block a result belongs to, and a single call is simply a one-block
+queue, which keeps both shapes on one code path. A live step matches a block by
+tool name and argument, the same way it matched a single card. A live
 step writes into the same `Output`, and once the stored result arrives the live
 copy is not drawn beside it. Turn cards show their
 `turn.At` timestamp, and token counts are compacted to `k`/`M`. The right-hand

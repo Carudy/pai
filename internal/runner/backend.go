@@ -62,6 +62,16 @@ type HistoryTurn struct {
 	// Payload is the accepted payload: the string itself for the common string
 	// payload, or the object as JSON when the tool takes a structured argument.
 	Payload json.RawMessage `json:"payload,omitempty"`
+	// Calls is a tool batch. Action is "tool" and ToolName is empty when it is set:
+	// the reply asked for several calls instead of one, so a client renders each.
+	Calls []HistoryCall `json:"calls,omitempty"`
+}
+
+// HistoryCall is one call of a batch, with the same fields a single call carries.
+type HistoryCall struct {
+	ToolName string          `json:"toolname"`
+	Payload  json.RawMessage `json:"payload,omitempty"`
+	Reason   string          `json:"reason,omitempty"`
 }
 
 // ContextView is the message list a session would send on its next request: the

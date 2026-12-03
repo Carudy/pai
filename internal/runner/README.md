@@ -137,7 +137,7 @@ rather than retrying forever.
 
 Only the composition root supplies a `Backend`; runner imports no storage or transport adapters. Backend methods may run concurrently. `Prepare` returns a per-worker configuration/provider/recorder, resumed messages, and a cleanup function. It must return promptly (the requested interface has no context). Cleanup runs once before the worker's slot is released. Runner copies the configuration struct; treat its nested maps/slices as immutable or return independently owned values.
 
-`History` returns `HistoryTurn` values: the stored `core.Turn` plus an optional projection of the protocol envelope (`action`, `toolname`, `reason`, `payload`). The backend computes it with `chat.ParseResponse`, the loop's own parser, so a client renders an accepted reply without parsing JSON itself — two parsers drifted once and a few stored replies rendered as raw JSON. A turn the parser rejects carries no `action`; `Content` is then the only text to show, and it is always the verbatim stored text.
+`History` returns `HistoryTurn` values: the stored `core.Turn` plus an optional projection of the protocol envelope (`action`, `toolname`, `reason`, `payload`, and `calls` when the reply was a tool batch — `toolname` is then empty and a client renders each call). The backend computes it with `chat.ParseResponse`, the loop's own parser, so a client renders an accepted reply without parsing JSON itself — two parsers drifted once and a few stored replies rendered as raw JSON. A turn the parser rejects carries no `action`; `Content` is then the only text to show, and it is always the verbatim stored text.
 
 ```go
 m := runner.New(applicationContext, backend, maxLiveRuntimes)

@@ -623,6 +623,13 @@ func historyTurns(turns []core.Turn) []runner.HistoryTurn {
 		out[i].ToolName = resp.ToolName
 		out[i].Reason = resp.Reason
 		out[i].Payload = resp.Payload
+		if len(resp.Calls) > 0 {
+			calls := make([]runner.HistoryCall, len(resp.Calls))
+			for j, c := range resp.Calls {
+				calls[j] = runner.HistoryCall{ToolName: c.ToolName, Payload: c.Payload, Reason: c.Reason}
+			}
+			out[i].Calls = calls
+		}
 	}
 	return out
 }

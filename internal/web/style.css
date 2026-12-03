@@ -887,6 +887,37 @@ header p {
     color: var(--red);
 }
 
+/* A batch reply is one card with a block per call, in the order they ran. The
+   blocks are separated by a hairline rather than a gap so the card still reads as
+   one step, and each block carries its own status chip and Output. */
+.call-item + .call-item {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
+.call-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 650;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.call-head .call-status {
+    margin-left: 0;
+}
+
+/* The index says which call of the batch this block is, so a result run below
+   reads in the same order. */
+.call-index {
+    margin-left: auto;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+}
+
 /* A tool's reason explains the call, so it sits under the badge as a quiet aside
    rather than in a labelled block with a rule of its own. */
 .tool-card .reason-text {

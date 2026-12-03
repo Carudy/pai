@@ -14,8 +14,11 @@ Working notes for **PAI**. Read [`internal/organization.md`](internal/organizati
   loop talks to `core` ports and adapters implement them.
 - **The model speaks JSON.** Every response is one object with `action`
   (`tool` | `ask` | `done` | `terminate`), `payload`, and `reason`; a `tool`
-  action also names `toolname` at the top level. `ask` is non-blocking — the
-  question is recorded like a reply and the answer arrives as the next
+  action names `toolname` at the top level, or carries a `calls` array for a
+  batch of independent calls (cap: `tool.max_tool_calls`, default 4). A batch is
+  still one object and one decision to act — the calls run in order, each as its
+  own observation, and the first hard error ends the batch. `ask` is non-blocking
+  — the question is recorded like a reply and the answer arrives as the next
   instruction, so only tool confirmations create a replyable prompt.
   `chat.OutputGuide()` is re-rendered after the history each turn so the format
   can't be forgotten.

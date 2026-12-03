@@ -539,6 +539,39 @@ const shapedLines = descendants(shapedCards[2]).filter(n => n.tag === 'span' && 
 assert.deepEqual(shapedLines.map(n => n.textContent), ['-old\n', '+new'], 'removed then added, as a patch reads');
 assert.ok(/-remove/.test(shapedLines[0].className) && /-add/.test(shapedLines[1].className), 'and each line is tinted by direction');
 
+// A batch reply is one card with one block per call, and each result attaches to
+// its own block: the whole point of the batch is that the model gets every
+// observation in one reply, so a card must not merge them into one blob.
+const batched = browser();
+batched.run('renderTurns(' + JSON.stringify([
+  {Role:'assistant', Kind:'output', At:'2026-01-02T03:04:05Z', action:'tool', reason:'read the two files that define the parser',
+   Content: JSON.stringify({action:'tool', reason:'read the two files that define the parser', calls:[
+     {toolname:'read', payload:'internal/chat/response.go'},
+     {toolname:'read', payload:'internal/chat/schema.go'}]}),
+   calls: [{toolname:'read', payload:'internal/chat/response.go'}, {toolname:'read', payload:'internal/chat/schema.go'}]},
+  {Role:'user', Kind:'tool_result', Content:'[read result]\nFILE: /w/internal/chat/response.go\nLINES: 1–600 of 600\npackage chat'},
+  {Role:'user', Kind:'tool_result', Content:'[read result]\nFILE: /w/internal/chat/schema.go\nLINES: 1–250 of 250\npackage chat'},
+]) + ')');
+const batchCard = batched.get('history').children[0];
+assert.equal(batched.get('history').children.length, 1, 'a batch is one card');
+assert.match(batchCard.textContent, /2 calls/, 'the badge states the batch size');
+const blocks = descendants(batchCard).filter(n => /\bcall-item\b/.test(n.className));
+assert.equal(blocks.length, 2, 'one block per call');
+assert.match(blocks[0].textContent, /response\.go/, 'the first block names its own target');
+assert.match(blocks[1].textContent, /schema\.go/, 'and the second its own');
+const chips = blocks.map(b => descendants(b).find(n => /\btool-status\b/.test(n.className)));
+assert.equal(chips[0].textContent, '1–600 of 600', 'the first result lands on the first block');
+assert.equal(chips[1].textContent, '1–250 of 250', 'and the second on the second');
+assert.equal(descendants(blocks[0]).filter(n => n.tag === 'summary' && n.textContent === 'Output').length, 1, 'each block holds its own Output');
+assert.equal(descendants(blocks[1]).filter(n => n.tag === 'summary' && n.textContent === 'Output').length, 1);
+// A single call keeps exactly the card it had: the batch path must not add a block.
+const single = browser();
+single.run('renderTurns(' + JSON.stringify([
+  historyTurn({Role:'assistant', Kind:'output', Content:JSON.stringify({action:'tool', toolname:'read', payload:'/a/b.go'})}),
+]) + ')');
+assert.equal(descendants(single.get('history')).filter(n => /\bcall-item\b/.test(n.className)).length, 0, 'a single call is not wrapped in a batch block');
+assert.match(single.get('history').textContent, /read/, 'and still shows its tool name');
+
 // A chained command in a chat card is numbered at its operators, like the CLI,
 // rather than arriving as one long wrapped line. A single command stays plain.
 const commands = browser();

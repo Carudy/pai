@@ -369,7 +369,11 @@ function logDetails(node, title, value, open = false) {
 // parse arrives without an action and is shown as stored text.
 function turnResponse(turn) {
   if (!turn || turn.Role !== 'assistant' || typeof turn.action !== 'string' || !turn.action) return null;
-  return {action: turn.action, toolname: turn.toolname, payload: turn.payload, reason: turn.reason};
+  const out = {action: turn.action, toolname: turn.toolname, payload: turn.payload, reason: turn.reason};
+  // A batch arrives as the calls array beside the verbatim Content; a client never
+  // reconstructs it from the text.
+  if (Array.isArray(turn.calls) && turn.calls.length) out.calls = turn.calls;
+  return out;
 }
 // ── API and small DOM helpers ───────────────────────────────
 function clearPending() {
@@ -1626,26 +1630,39 @@ function findToolStatus(node) {
 
 // attachToolOutput renders one tool result on the card its call created: the
 // status becomes a chip beside the tool name and the body goes behind a single
-// "Output" disclosure. The stored result is the whole record, so a live stream
-// that produced the same bytes must not add a second one — callers check for an
-// existing Output before appending.
-function attachToolOutput(card, content, open = false) {
+// "Output" disclosure. A batch card has one block per call, so item names the
+// block this result belongs to and the Output is appended there rather than at
+// the card's end.
+//
+// The stored result is the whole record, so a live stream that produced the same
+// bytes must not add a second one — callers check for an existing Output first.
+function attachToolOutput(card, content, open = false, item = null) {
   const obs = toolObservation(content);
-  const status = findToolStatus(card);
+  const host = item || card;
+  const status = findToolStatus(host);
   if (status && obs.chip) {
     status.textContent = obs.chip;
     status.className = obs.ok ? 'tool-status' : 'tool-status failed';
     status.hidden = false;
   }
   if (!obs.body) return null;
-  return logDetails(card, 'Output', obs.body, open);
+  return logDetails(host, 'Output', obs.body, open);
+}
+// callBody renders one tool call's arguments: a read window on its path, a
+// numbered chained command, or the labelled payload. Shared by the single-call
+// card and every call of a batch, so both shapes look the same.
+function callBody(node, toolname, value) {
+  if (toolname === 'read' && value && typeof value === 'object' && !Array.isArray(value)) readPayload(node, value);
+  else if (['execute','remote'].includes(toolname) && typeof value === 'string') node.append(commandList(value));
+  else payload(node, value);
 }
 function response(node, data) {
   const tool = data.action === 'tool';
-  const badge = text('div', (tool ? (icons[data.toolname] || '📃') + ' ' + (data.toolname || 'Tool') : ({done:'✅ Complete',ask:'🙋 Question',terminate:'🤚 Stopped',inform:'Report',yield:'Yield'}[data.action] || data.action)), data.action === 'done' ? 'badge complete' : 'badge');
+  const batch = tool && Array.isArray(data.calls) && data.calls.length > 0;
+  const badge = text('div', (tool ? (batch ? '⚙ ' + data.calls.length + ' calls' : (icons[data.toolname] || '📃') + ' ' + (data.toolname || 'Tool')) : ({done:'✅ Complete',ask:'🙋 Question',terminate:'🤚 Stopped',inform:'Report',yield:'Yield'}[data.action] || data.action)), data.action === 'done' ? 'badge complete' : 'badge');
   // A tool's status chip sits on the badge line and is filled in when the result
   // arrives: one small fact next to the name, instead of a heading inside the body.
-  if (tool) badge.append(text('span', '', 'tool-status'));
+  if (tool && !batch) badge.append(text('span', '', 'tool-status'));
   node.append(badge);
   if (data.reason) {
     // The reason is model prose like the payload, so it gets the same sanitized
@@ -1656,7 +1673,22 @@ function response(node, data) {
     if (tool) node.append(reason);
     else node.append(text('div', 'Reason', 'field-label'), reason, text('hr', '', 'response-divider'));
   }
-  if (tool) { node.className += ' tool-card'; if (data.toolname === 'read' && data.payload && typeof data.payload === 'object' && !Array.isArray(data.payload)) readPayload(node, data.payload); else if (['execute','remote'].includes(data.toolname) && typeof data.payload === 'string') node.append(commandList(data.payload)); else payload(node, data.payload); }
+  if (batch) {
+    // One block per call, in the order they ran, so the result that follows can be
+    // read against the call it belongs to. The card is one step: a batch is one
+    // decision to act.
+    node.className += ' tool-card';
+    data.calls.forEach((call, i) => {
+      const item = text('div', '', 'call-item');
+      const head = text('div', (icons[call.toolname] || '📃') + ' ' + (call.toolname || 'Tool'), 'call-head');
+      head.append(text('span', '', 'tool-status call-status'));
+      head.append(text('span', String(i + 1) + '/' + data.calls.length, 'call-index'));
+      item.append(head);
+      if (call.reason) { const why = completeProse(call.reason); why.className += ' reason-text'; item.append(why); }
+      callBody(item, call.toolname, call.payload);
+      node.append(item);
+    });
+  } else if (tool) { node.className += ' tool-card'; callBody(node, data.toolname, data.payload); }
   // A tool payload is a command, so it is handled above; every other action's
   // payload is the model talking to the reader — an answer, a question, or a stop
   // notice — and gets the same sanitized Markdown renderer. Rendering only 'done'
@@ -1732,13 +1764,19 @@ function summaryParts(content) {
   return nl < 0 ? '' : content.slice(nl + 1);
 }
 function renderTurns(turns) {
+  // A tool reply can carry several calls, so results arrive as a run of turns
+  // after one card. queue holds the call blocks still waiting for theirs; a
+  // single call is a one-block queue, which keeps both shapes on one path.
   let toolCard = null;
+  let queue = [];
   const cards = [];
   (turns || []).forEach((turn, i) => {
     if (turn.Kind === 'tool_result') {
       // Normally this result follows the call card that produced it. A result with
       // no call in this window (an older turn, or a window that starts mid-pair)
       // still gets a card, so nothing is silently dropped.
+      let target = null;
+      if (queue.length) { target = queue.shift(); toolCard = target.card; }
       if (!toolCard) {
         toolCard = text('article', '', 'turn assistant tool-card');
         const head = text('div', '⚙ Tool result', 'badge');
@@ -1748,8 +1786,8 @@ function renderTurns(turns) {
         $('history').append(toolCard);
       }
       cards.push(toolCard);
-      attachToolOutput(toolCard, turn.Content);
-      toolCard = null;
+      attachToolOutput(toolCard, turn.Content, false, target && target.item);
+      if (!queue.length) toolCard = null;
       return;
     }
     const parsed = turn.Role === 'assistant' ? turnResponse(turn) : null;
@@ -1795,7 +1833,15 @@ function renderTurns(turns) {
     } else if (summary !== null) article.append(completeProse(summary));
     else if (parsed) response(article, parsed); else article.append(prose(turn.Content));
     if (!letter || !letter.when) stampTime(article, turn.At);
-    $('history').append(article); cards.push(article); toolCard = parsed && parsed.action === 'tool' ? article : null;
+    $('history').append(article); cards.push(article);
+    if (parsed && parsed.action === 'tool') {
+      const items = [...article.children].filter(n => typeof n.className === 'string' && n.className.split(/\s+/).includes('call-item'));
+      queue = items.length ? items.map(item => ({card: article, item})) : [{card: article, item: null}];
+      toolCard = article;
+    } else {
+      toolCard = null;
+      queue = [];
+    }
   });
   return cards;
 }
@@ -1831,37 +1877,50 @@ function streamStepOutput(step) {
 function paintConversation() {
   $('history').replaceChildren(); const cards = renderTurns(durable);
   const used = new Set();
+  // A call block within a batch card, matched by name and argument. The live feed
+  // addresses a call by name, so a batch needs the same lookup a single card gets.
+  const callItem = (card, index) => {
+    const items = [...(card.children || [])].filter(n => typeof n.className === 'string' && n.className.split(/\s+/).includes('call-item'));
+    return items[index] || null;
+  };
   for (const step of liveSteps) {
-    let match = -1;
+    let match = -1, index = -1;
     for (let i = Math.max(0, step.floor - historyOffset); i < durable.length; i++) {
       const p = turnResponse(durable[i]);
-      if (!p || p.action !== 'tool' || used.has(i) || p.toolname !== step.call.Name) continue;
-      const value = typeof p.payload === 'string' ? p.payload : p.payload && (p.payload.cmd || p.payload.path);
-      if (value && ![step.call.Detail, step.call.Target].includes(value)) continue;
-      match = i; used.add(i); break;
+      if (!p || p.action !== 'tool' || used.has(i)) continue;
+      const calls = p.calls || [{toolname: p.toolname, payload: p.payload}];
+      const at = calls.findIndex(call => {
+        if (call.toolname !== step.call.Name) return false;
+        const value = typeof call.payload === 'string' ? call.payload : call.payload && (call.payload.cmd || call.payload.path);
+        return !value || [step.call.Detail, step.call.Target].includes(value);
+      });
+      if (at < 0) continue;
+      match = i; index = at; used.add(i); break;
     }
-    let card;
+    let card, host;
     if (match >= 0) {
       card = cards[match];
+      host = callItem(card, index) || card;
     }
     if (card) {
       // The stored result is the record: once it is in the history, the live step
-      // must not draw a second copy of the same bytes. Until then the card shows
+      // must not draw a second copy of the same bytes. Until then the block shows
       // the one Output it is producing, and the status chip says which state it is
       // in, so "Result" and "Execution log" never sit side by side saying the same
       // thing.
-      const represented = match >= 0 && durable[match + 1] && durable[match + 1].Kind === 'tool_result';
+      const next = durable[match + index + 1];
+      const represented = !!next && next.Kind === 'tool_result';
       if (represented) { step.log = null; continue; }
-      const chip = findToolStatus(card);
+      const chip = findToolStatus(host);
       if (chip) {
         const failed = !!step.result && !step.result.OK && !step.result.Skipped;
         chip.textContent = step.result ? (step.result.Skipped ? 'skipped' : step.result.OK ? 'ok' : 'failed') : 'running…';
         chip.className = failed ? 'tool-status failed' : 'tool-status';
         chip.hidden = false;
       }
-      step.log = step.output ? logDetails(card, 'Output', step.output, !step.result) : null;
+      step.log = step.output ? logDetails(host, 'Output', step.output, !step.result) : null;
       const body = step.result ? [step.result.Message, step.result.Detail].filter(Boolean).join('\n') : '';
-      if (body && !step.log) logDetails(card, 'Output', body);
+      if (body && !step.log) logDetails(host, 'Output', body);
     }
   }
   updateJumpButtons();
