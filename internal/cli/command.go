@@ -47,8 +47,8 @@ func commands() []command {
 		{
 			name:    "session",
 			aliases: []string{"sess"},
-			summary: "List, inspect, rename, and delete saved sessions",
-			usage:   "pai session <list|show|rm|rename> [args]",
+			summary: "List, inspect, search, and export saved sessions",
+			usage:   "pai session <list|show|tail|grep|export|rm|rename> [args]",
 			help:    sessionHelp,
 			run:     runSession,
 		},

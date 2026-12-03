@@ -142,6 +142,8 @@
     grid-area: control;
     min-width: 0;
     width: auto;
+    padding: 4px 8px;
+    font-size: 12px;
 }
 
 #role-form button,
@@ -149,29 +151,8 @@
 #working-dir-form button,
 #reasoning-form button {
     grid-area: apply;
-}
-
-#model-form input {
-    min-width: 0;
-}
-
-#model-form input,
-#model-form button,
-#role-form select,
-#role-form button,
-#working-dir-form input,
-#working-dir-form button,
-#reasoning-form select,
-#reasoning-form button {
     padding: 4px 8px;
     font-size: 12px;
-}
-
-#model-form label,
-#role-form label,
-#working-dir-form label,
-#reasoning-form label {
-    flex-shrink: 0;
 }
 
 /* The session Apply buttons are secondary to the primary actions (Send, Create). */
@@ -294,22 +275,6 @@
 .status-line p {
     margin: 0;
     white-space: nowrap;
-}
-
-#theme-toggle {
-    flex-shrink: 0;
-    padding: 2px 7px;
-    font-size: 13px;
-    line-height: 1.5;
-    background: none;
-    border-color: transparent;
-    color: var(--muted);
-}
-
-#theme-toggle:hover {
-    color: var(--ink);
-    background: var(--soft);
-    border-color: var(--border);
 }
 
 .busy-indicator {

@@ -25,8 +25,14 @@ func sessionHelp() string {
 	return `SUBCOMMANDS
   list, ls                List saved sessions
   show, cat <name>        Show a session's details and recent turns
+  tail <name> [-n N]      Print the last N turns in full (default 10)
+  grep <pattern> [name]   Search stored turns (-i, --kind K, --role R, --names)
+  export <name> [--format jsonl|json|md]  Write the transcript for another tool
   rm, delete <name>       Delete a session
   rename, mv <old> <new>  Rename a session
+
+All of these are read-only except rm and rename, so they work while pai serve
+holds the store's lock: with conn.url/conn.token set they read through the server.
 
 Sessions live in $XDG_DATA_HOME/pai; see the README for the storage backend.`
 }
@@ -227,6 +233,21 @@ func runSession(ctx context.Context, args []string, stdout io.Writer, log *tui.L
 		}
 		defer store.Close()
 		return sessionShow(store, args[1], stdout, log)
+
+	case "tail":
+		// Read-only, so it runs against the store or, while `pai serve` holds the
+		// lock, through the server: the same rule as list and show.
+		return sessionTail(ctx, args[1:], stdout, log)
+
+	case "grep":
+		return sessionGrep(ctx, args[1:], stdout, log)
+
+	case "export":
+		return sessionExport(ctx, args[1:], stdout, log)
+
+	case "help", "-h", "--help":
+		fmt.Fprintln(stdout, sessionHelp())
+		return 0
 	}
 
 	// Writes need the store itself.

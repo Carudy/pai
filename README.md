@@ -72,7 +72,7 @@ Each command has a short alias, and every command has its own `--help`:
 | Command | Alias | Purpose |
 |---|---|---|
 | `pai chat` | — | Talk to a role (the default action) |
-| `pai session` | `sess` | List, show, rename, delete saved sessions |
+| `pai session` | `sess` | List, show, tail, search, export, rename, delete saved sessions |
 | `pai config` | `cfg` | Inspect and edit `config.toml` |
 | `pai role` | `roles` | List and inspect available roles |
 | `pai tool` | `tools` | List, inspect, and dry-run custom tools |
@@ -548,9 +548,20 @@ even when a session would otherwise apply. Manage them with a subcommand:
 ```bash
 pai session ls                  # list saved sessions (list also works)
 pai session show work           # details + recent turns
+pai session tail work -n 40     # the last N turns in full, not clipped
+pai session grep 'timed out'    # search every session (one name narrows it)
+pai session grep -i panic --kind tool_result --names
+pai session export work --format jsonl > work.jsonl
 pai session rm work             # delete
 pai session rename work ops     # rename
 ```
+
+`tail`, `grep`, and `export` are read-only, so they work while `pai serve` holds
+the store's exclusive lock: with `conn.url`/`conn.token` (or `PAI_SERVE_URL`/
+`PAI_SERVE_TOKEN`) set they read the same data through the running server.
+`grep` searches every saved session unless a name is given, prints matching lines
+with one line of context, and `--names` prints one `name<TAB>seq<TAB>role<TAB>kind`
+line per hit for a pipeline. `export` writes `jsonl` (default), `json`, or `md`.
 
 Session, service, and group names accept letters and digits from any script
 (`项目-一`, `日本語`), plus `.` `_` `-`, up to 64 characters. Spaces, slashes, and
