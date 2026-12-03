@@ -2,6 +2,7 @@ package conn
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/Carudy/pai/internal/chat"
 	"github.com/Carudy/pai/internal/core"
+	"github.com/Carudy/pai/internal/runner"
 )
 
 const localHelp = `LOCAL COMMANDS
@@ -129,38 +131,53 @@ func (a *attach) replay(ctx context.Context, total int) {
 		case t.Kind == core.KindSummary:
 			a.obs.Notice("[summary] " + clip(t.Content, 1200))
 		case t.Role == "assistant" && t.Kind == core.KindOutput:
-			a.replayAnswer(t.Content)
+			a.replayAnswer(t)
 		}
 	}
 	fmt.Fprintln(a.out, "── end of stored transcript — type an instruction to continue ──")
 }
 
-// replayAnswer renders a stored assistant turn through the same parser the loop
-// uses, so a replay and a live run agree on what the response says.
-func (a *attach) replayAnswer(content string) {
-	resp, err := chat.ParseResponse(content)
-	if err != nil {
-		a.obs.Done(clip(content, 4000))
+// replayAnswer renders a stored assistant turn through the host's parsed
+// projection, so a replay and a live run agree on what the response says without
+// this client owning a second copy of the parser. A turn the host could not parse
+// arrives with an empty Action and is shown as stored, as before.
+func (a *attach) replayAnswer(t runner.HistoryTurn) {
+	if t.Action == "" {
+		a.obs.Done(clip(t.Content, 4000))
 		return
 	}
-	switch resp.Action {
+	switch chat.ActionType(t.Action) {
 	case chat.ActionDone:
-		a.obs.Done(clip(resp.GetPayload(), 4000))
+		a.obs.Done(clip(payloadText(t.Payload), 4000))
 	case chat.ActionAsk:
-		a.obs.Ask(clip(resp.GetPayload(), 2000))
+		a.obs.Ask(clip(payloadText(t.Payload), 2000))
 	case chat.ActionTerminate:
-		a.obs.Terminate(clip(resp.GetPayload(), 1000))
+		a.obs.Terminate(clip(payloadText(t.Payload), 1000))
 	case chat.ActionInform:
 		// A live report is emitted as output, so the replay uses the same channel:
 		// dropping it would erase a service's status history from `pai conn`.
-		a.obs.Output(clip(resp.GetPayload(), 4000))
+		a.obs.Output(clip(payloadText(t.Payload), 4000))
 	case chat.ActionYield:
 		// Live yield shows only its reason; do the same instead of inventing a
 		// line for "nothing to do".
-		if resp.Reason != "" {
-			a.obs.Reason(resp.Reason)
+		if t.Reason != "" {
+			a.obs.Reason(t.Reason)
 		}
 	}
+}
+
+// payloadText is the payload as the model wrote it: a string payload unquoted, a
+// structured one as compact JSON — the same rule chat.Response.GetPayload
+// applies, repeated on the wire copy the projection carries.
+func payloadText(payload json.RawMessage) string {
+	if len(payload) == 0 {
+		return ""
+	}
+	var s string
+	if err := json.Unmarshal(payload, &s); err == nil {
+		return strings.TrimRight(strings.TrimSpace(s), "\n")
+	}
+	return strings.TrimRight(string(payload), "\n")
 }
 
 // clip bounds a replay line by runes, keeping multibyte text intact.

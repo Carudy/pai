@@ -2,6 +2,7 @@
 package runner
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -36,8 +37,31 @@ type Meta struct {
 }
 type History struct {
 	Meta
-	Turns []core.Turn `json:"turns"`
-	Total int         `json:"total"`
+	Turns []HistoryTurn `json:"turns"`
+	Total int           `json:"total"`
+}
+
+// HistoryTurn is one stored turn plus the protocol's projection of it.
+//
+// Both frontends need to show an accepted assistant reply as prose, which means
+// parsing the JSON the model wrote. Doing that locally in each of them duplicated
+// the parser and let the copies drift: the browser's copy lacked the loop's
+// control-character repair, so a few stored replies rendered as raw protocol
+// JSON. The projection is computed where chat is already available, so there is
+// one parser and a frontend only renders.
+//
+// Action, ToolName, Reason, and Payload mirror the model's own envelope, and are
+// empty when the turn is not model JSON or could not be parsed — Content is then
+// the only text to show. The embedded turn keeps its existing JSON keys, so a
+// client that only knows Role/Kind/Content still reads the wire.
+type HistoryTurn struct {
+	core.Turn
+	Action   string `json:"action,omitempty"`
+	ToolName string `json:"toolname,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	// Payload is the accepted payload: the string itself for the common string
+	// payload, or the object as JSON when the tool takes a structured argument.
+	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
 // ContextView is the message list a session would send on its next request: the
@@ -102,6 +126,16 @@ type Backend interface {
 	List() ([]Meta, error)
 	History(name string, offset, limit int) (History, error)
 	Prepare(name string) (*config.UserConfig, provider.Provider, core.Recorder, []provider.Message, func(), error)
+}
+
+// ArchiveBackend is the optional port for compaction archives: the directory a
+// worker writes the verbatim transcript of a summarized span into. It is separate
+// from Backend because only a host that owns durable storage can offer it; a
+// backend without it simply compacts without an archive.
+type ArchiveBackend interface {
+	// ArchiveDir returns the directory for this session's compaction archives, or
+	// "" when archiving is unavailable. It must not create the directory.
+	ArchiveDir(name string) string
 }
 
 // The interfaces below are OPTIONAL capability ports. The manager type-asserts

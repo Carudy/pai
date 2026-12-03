@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -554,6 +555,46 @@ func TestServeBackend(t *testing.T) {
 	for _, page := range [][2]int{{-1, 1}, {0, 0}, {0, 201}, {1000001, 1}} {
 		if _, err := b.History("first", page[0], page[1]); err == nil {
 			t.Fatal("invalid page accepted")
+		}
+	}
+
+	// A served turn carries the loop's own parse of an accepted reply, so no
+	// frontend parses protocol JSON itself. A separate session keeps this out of
+	// the resumable transcript asserted below. A turn the parser rejects keeps its
+	// verbatim Content and an empty projection.
+	if _, err := store.Create(session.Meta{Name: "projected", Role: "devops", Model: "deepseek:test", Cwd: cwd}); err != nil {
+		t.Fatal(err)
+	}
+	for i, tc := range []struct {
+		content, action, payload string
+	}{
+		{`{"action":"done","payload":"all set","reason":"finished"}`, "done", "all set"},
+		{`{"action":"tool","toolname":"read","payload":{"path":"x.go"},"reason":"look"}`, "tool", `{"path":"x.go"}`},
+		// A raw newline inside the payload is invalid JSON but unambiguous; the
+		// loop's repair accepts it, and the projection has to agree.
+		{"{\"action\":\"done\",\"payload\":\"line one\nline two\"}", "done", "line one\nline two"},
+		{`{"action":"done","payload":"half a re`, "", ""},
+	} {
+		if err := store.Append("projected", core.Turn{Role: "assistant", Kind: core.KindOutput, Content: tc.content}); err != nil {
+			t.Fatal(err)
+		}
+		window, err := b.History("projected", i, 1)
+		if err != nil || len(window.Turns) != 1 {
+			t.Fatalf("projected history: %+v %v", window, err)
+		}
+		turn := window.Turns[0]
+		if turn.Content != tc.content || turn.Action != tc.action {
+			t.Fatalf("projection of %q: %+v", tc.content, turn)
+		}
+		if tc.payload != "" {
+			var s string
+			if err := json.Unmarshal(turn.Payload, &s); err == nil {
+				if s != tc.payload {
+					t.Fatalf("payload of %q = %q, want %q", tc.content, s, tc.payload)
+				}
+			} else if string(turn.Payload) != tc.payload {
+				t.Fatalf("payload of %q = %s, want %s", tc.content, turn.Payload, tc.payload)
+			}
 		}
 	}
 	cfg.ProvidersConfigs["sentinel"] = cfg.ProvidersConfigs["deepseek"]

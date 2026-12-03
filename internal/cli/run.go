@@ -132,6 +132,8 @@ func runChat(ctx context.Context, args []string, stdout io.Writer, log *tui.Logg
 		log.SetWriter(app.Writer())
 	}
 
+	// A named conversation keeps the verbatim copy of every span it summarizes under
+	// the shared data directory; an ephemeral run has nowhere durable to put one.
 	rt := &role.Runtime{
 		Provider:    client,
 		Observer:    tui.NewLineObserver(stdout),
@@ -140,6 +142,7 @@ func runChat(ctx context.Context, args []string, stdout io.Writer, log *tui.Logg
 		Interactive: interactive,
 		Sessions:    controller,
 		SessionName: sessionName,
+		ArchiveDir:  archiveDir(sessionName),
 	}
 	if sess != nil {
 		// Pin the session's birth into the head: it is what the session was created

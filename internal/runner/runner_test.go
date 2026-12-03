@@ -32,7 +32,12 @@ func (b *fakeBackend) History(name string, offset, limit int) (History, error) {
 	turns := b.turns[name]
 	offset = min(max(0, offset), len(turns))
 	end := min(len(turns), offset+max(0, limit))
-	return History{Meta: Meta{Name: name}, Total: len(turns), Turns: append([]core.Turn(nil), turns[offset:end]...)}, nil
+	kept := append([]core.Turn(nil), turns[offset:end]...)
+	projected := make([]HistoryTurn, len(kept))
+	for i, t := range kept {
+		projected[i] = HistoryTurn{Turn: t}
+	}
+	return History{Meta: Meta{Name: name}, Total: len(turns), Turns: projected}, nil
 }
 func (b *fakeBackend) Prepare(name string) (*config.UserConfig, provider.Provider, core.Recorder, []provider.Message, func(), error) {
 	b.mu.Lock()

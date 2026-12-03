@@ -3,6 +3,8 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -12,6 +14,7 @@ import (
 	"github.com/Carudy/pai/internal/chat"
 	"github.com/Carudy/pai/internal/config"
 	"github.com/Carudy/pai/internal/core"
+	"github.com/Carudy/pai/internal/paths"
 	"github.com/Carudy/pai/internal/prompts"
 	"github.com/Carudy/pai/internal/provider"
 	"github.com/Carudy/pai/internal/runner"
@@ -566,6 +569,64 @@ func (b *serveBackend) List() ([]runner.Meta, error) {
 	return out, nil
 }
 
+// archiveRoot is where compaction archives live for a server-owned store. It is a
+// subdirectory of the data directory so it travels with the sessions it belongs
+// to, and it is never inside the store itself.
+func archiveRoot() string {
+	dir := paths.DataDir()
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, "context-archive")
+}
+
+// ArchiveDir gives a served worker the same archive a local run writes, under the
+// shared data directory. session.ValidName keeps the name from becoming a path:
+// the directory is always one level under archiveRoot.
+func (b *serveBackend) ArchiveDir(name string) string {
+	root := archiveRoot()
+	if root == "" || !session.ValidName(name) {
+		return ""
+	}
+	return filepath.Join(root, name)
+}
+
+// archiveDir is the archive directory for a locally run session: the same layout
+// a served worker uses, so both paths produce comparable checkpoints.
+func archiveDir(name string) string {
+	if name == "" || !session.ValidName(name) {
+		return ""
+	}
+	root := archiveRoot()
+	if root == "" {
+		return ""
+	}
+	return filepath.Join(root, name)
+}
+
+// historyTurns projects the stored window into the wire shape each frontend
+// renders: the turn, plus the parsed protocol envelope when the turn is model
+// JSON the loop accepted. Parsing here rather than in a client keeps one parser,
+// so a stored reply cannot render differently over HTTP than in the terminal.
+func historyTurns(turns []core.Turn) []runner.HistoryTurn {
+	out := make([]runner.HistoryTurn, len(turns))
+	for i, t := range turns {
+		out[i] = runner.HistoryTurn{Turn: t}
+		if t.Role != "assistant" || t.Kind != core.KindOutput {
+			continue
+		}
+		resp, err := chat.ParseResponse(t.Content)
+		if err != nil {
+			continue
+		}
+		out[i].Action = string(resp.Action)
+		out[i].ToolName = resp.ToolName
+		out[i].Reason = resp.Reason
+		out[i].Payload = resp.Payload
+	}
+	return out
+}
+
 func (b *serveBackend) History(name string, offset, limit int) (runner.History, error) {
 	if !session.ValidName(name) {
 		return runner.History{}, errors.New("invalid session name")
@@ -585,7 +646,7 @@ func (b *serveBackend) History(name string, offset, limit int) (runner.History, 
 	start := min(offset, len(s.Turns))
 	end := min(start+limit, len(s.Turns))
 	turns := append([]core.Turn{}, s.Turns[start:end]...)
-	return runner.History{Meta: serveMeta(s.Meta), Turns: turns, Total: len(s.Turns)}, nil
+	return runner.History{Meta: serveMeta(s.Meta), Turns: historyTurns(turns), Total: len(s.Turns)}, nil
 }
 
 // Context reports a window of the messages a session would send on its next
@@ -642,7 +703,10 @@ func (b *serveBackend) Context(name string, offset, limit int) (runner.ContextVi
 	servedMsgs := chat.ServedHistory(toMessages(served), servedCfg)
 	// What a compaction would absorb, in the same terms the loop decides with, so
 	// the client can say why a manual compress has nothing to do.
-	span, _ := chat.SplitForSummary(servedMsgs, cfg.Context.KeepTurns)
+	// The loop's split carries a size floor, so ask with the same budget: a client must
+	// not be told that a compaction has work to do when the loop would keep the whole
+	// history verbatim (a large recent turn is the common case).
+	span, _ := chat.SplitForSummaryBudget(servedMsgs, cfg.Context.KeepTurns, cfg.Context.KeepTokensFor())
 	view := runner.ContextView{
 		Head:            rp.Head(),
 		Tail:            rp.Tail(),
@@ -996,6 +1060,12 @@ func (b *serveBackend) Delete(name string) error {
 			return runner.ErrNotFound
 		}
 		return fmt.Errorf("delete session: %w", err)
+	}
+	// The conversation is gone, so its compaction archives are unreachable through
+	// any checkpoint. Removing them is best effort: a leftover file must not make a
+	// successful delete look like a failure.
+	if dir := archiveDir(name); dir != "" {
+		_ = os.RemoveAll(dir)
 	}
 	return nil
 }

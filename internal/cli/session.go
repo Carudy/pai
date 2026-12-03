@@ -460,7 +460,7 @@ func sessionShowRemote(ctx context.Context, client *conn.Client, name string, st
 		fmt.Fprintf(stdout, "… %d earlier turns omitted …\n", offset)
 	}
 	for i, t := range h.Turns {
-		fmt.Fprintf(stdout, "%4d  %-9s %-11s %s\n", offset+i+1, t.Role, t.Kind, describeTurn(t, 100))
+		fmt.Fprintf(stdout, "%4d  %-9s %-11s %s\n", offset+i+1, t.Role, t.Kind, describeTurn(t.Turn, 100))
 	}
 	return 0
 }

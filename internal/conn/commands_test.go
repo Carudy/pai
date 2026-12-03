@@ -69,11 +69,16 @@ func (s *recorder) handler() http.Handler {
 				`{"seq":1,"role":"user","kind":"input","original":"first","sent":"first","state":"sent"},`+
 				`{"seq":2,"role":"assistant","kind":"output","original":"second","sent":"","state":"elided","essential":true}]}`)
 		case "/api/history":
-			fmt.Fprint(w, `{"name":"demo","role":"default","model":"a:one","cwd":"/w","total":4,"turns":[`+
+			// The host parses each accepted assistant turn and sends the envelope
+			// beside the verbatim Content (runner.HistoryTurn), so a client renders a
+			// reply without owning a parser. The last turn is deliberately left
+			// unprojected: a stored reply the host could not parse must still replay.
+			fmt.Fprint(w, `{"name":"demo","role":"default","model":"a:one","cwd":"/w","total":5,"turns":[`+
 				`{"Role":"user","Kind":"input","Content":"earlier question","Seq":1,"Essential":true},`+
-				`{"Role":"assistant","Kind":"output","Content":"{\"action\":\"tool\",\"toolname\":\"read\",\"payload\":{\"path\":\"x\"},\"reason\":\"\"}","Seq":2},`+
-				`{"Role":"assistant","Kind":"output","Content":"{\"action\":\"inform\",\"payload\":\"level 3.8 m\",\"reason\":\"\"}","Seq":3},`+
-				`{"Role":"assistant","Kind":"output","Content":"{\"action\":\"done\",\"payload\":\"the answer\",\"reason\":\"done\"}","Seq":4}]}`)
+				`{"Role":"assistant","Kind":"output","Content":"{\"action\":\"tool\",\"toolname\":\"read\",\"payload\":{\"path\":\"x\"},\"reason\":\"\"}","Seq":2,"action":"tool","toolname":"read","payload":{"path":"x"}},`+
+				`{"Role":"assistant","Kind":"output","Content":"{\"action\":\"inform\",\"payload\":\"level 3.8 m\",\"reason\":\"\"}","Seq":3,"action":"inform","payload":"level 3.8 m"},`+
+				`{"Role":"assistant","Kind":"output","Content":"{\"action\":\"done\",\"payload\":\"the answer\",\"reason\":\"done\"}","Seq":4,"action":"done","payload":"the answer","reason":"done"},`+
+				`{"Role":"assistant","Kind":"output","Content":"half a reply the host could not parse","Seq":5}]}`)
 		default:
 			fmt.Fprint(w, `{"ok":true}`)
 		}
@@ -342,7 +347,7 @@ func TestRunReplaysAnIdleSession(t *testing.T) {
 	if !strings.Contains(out.String(), "attached to demo") {
 		t.Errorf("banner missing: %s", out.String())
 	}
-	wantCalls := "user:★ earlier question,output:level 3.8 m,done:the answer"
+	wantCalls := "user:★ earlier question,output:level 3.8 m,done:the answer,done:half a reply the host could not parse"
 	if got := strings.Join(obs.calls, ","); got != wantCalls {
 		t.Errorf("replay calls = %q, want %q\ntool calls and plain instructions are noise here", got, wantCalls)
 	}
@@ -376,7 +381,7 @@ func TestRunReplaysAnAwaitingWorker(t *testing.T) {
 	}
 	// Nothing is in flight, so the stored transcript is shown even though a
 	// worker exists.
-	if got := strings.Join(obs.calls, ","); got != "user:★ earlier question,output:level 3.8 m,done:the answer" {
+	if got := strings.Join(obs.calls, ","); got != "user:★ earlier question,output:level 3.8 m,done:the answer,done:half a reply the host could not parse" {
 		t.Fatalf("replay calls = %q", got)
 	}
 }
