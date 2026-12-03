@@ -72,7 +72,12 @@ func (backend) History(name string, offset, limit int) (runner.History, error) {
 	turns := []core.Turn{{Role: "user", Content: "hello"}, {Role: "assistant", Content: `{"action":"done","payload":"ok"}`}}
 	start := min(offset, len(turns))
 	end := min(start+limit, len(turns))
-	return runner.History{Meta: runner.Meta{Name: name, Cwd: "/fixed"}, Turns: turns[start:end], Total: len(turns)}, nil
+	kept := turns[start:end]
+	projected := make([]runner.HistoryTurn, len(kept))
+	for i, t := range kept {
+		projected[i] = runner.HistoryTurn{Turn: t}
+	}
+	return runner.History{Meta: runner.Meta{Name: name, Cwd: "/fixed"}, Turns: projected, Total: len(turns)}, nil
 }
 func (b backend) Prepare(string) (*config.UserConfig, provider.Provider, core.Recorder, []provider.Message, func(), error) {
 	return &config.UserConfig{DefaultRole: "devops", DefaultModel: "test:model"}, &questionProvider{confirm: b.confirm}, nil, nil, nil, nil

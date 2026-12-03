@@ -13,7 +13,9 @@ class Element {
     this.scrollTop = 0; this.scrollHeight = 1000; this.clientHeight = 400; this.offsetHeight = 20;
     this.style = {};
     this.classes = new Set();
-    this.classList = {toggle: (name, force) => { const on = force === undefined ? !this.classes.has(name) : force; if (on) this.classes.add(name); else this.classes.delete(name); return on; }, remove: name => this.classes.delete(name), contains: name => this.classes.has(name)};
+    // classList.remove takes any number of tokens, like the real one: app.js closes
+    // both drawers with one call and must not depend on which one is first.
+    this.classList = {toggle: (name, force) => { const on = force === undefined ? !this.classes.has(name) : force; if (on) this.classes.add(name); else this.classes.delete(name); return on; }, remove: (...names) => { for (const name of names) this.classes.delete(name); }, contains: name => this.classes.has(name)};
   }
   set innerHTML(value) { throw new Error('innerHTML is forbidden'); }
     get textContent() { return this._text + this.children.map(node => node.textContent).join(''); }
@@ -26,7 +28,7 @@ class Element {
   focus() { this.focused = true; }
   remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
 }
-function browser() {
+function browser(options = {}) {
   const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
   // One Element per id, with hidden/disabled seeded from the markup so the double
   // matches the page it stands in for (#model-options ships hidden, #session-model
@@ -56,7 +58,10 @@ function browser() {
       replaceState: (_state, _title, url) => { replaces.push(url); location.pathname = url; },
     };
     class MockDate extends Date { static now() { return now; } }
-    const context = vm.createContext({URL, Date: MockDate, EventSource: MockEventSource, TextEncoder, location, history,
+    // The layout helpers read the breakpoint through matchMedia. A test browser is
+    // either a phone or not, fixed for its life; nothing here simulates a resize.
+    const matchMedia = query => ({matches: !!options.phone && /max-width:\s*800px/.test(query), addEventListener() {}, removeEventListener() {}});
+    const context = vm.createContext({URL, Date: MockDate, EventSource: MockEventSource, TextEncoder, location, history, matchMedia,
       localStorage: {getItem: key => (storage.has(key) ? storage.get(key) : null), setItem: (key, value) => storage.set(key, String(value)), removeItem: key => storage.delete(key)},
       confirm: () => true,
       prompt: () => 'renamed',
@@ -222,11 +227,27 @@ show(page);
 assert.match(page.pending().textContent, /-old\n\+new/, 'session switch recovers snapshot diff');
 const reloaded = browser(); show(reloaded);
 assert.match(reloaded.pending().textContent, /-old\n\+new/, 'fresh page recovers snapshot diff');
+// A stored turn now carries the host's parsed envelope (runner.HistoryTurn), so
+// the browser never parses protocol JSON itself. These fixtures are written the
+// way the model spoke — the envelope inside Content — so this projects one the
+// way the host does: parse the object and publish its fields beside the verbatim
+// Content. A turn that is not one object stays raw prose, as the host sends it.
+function historyTurn(turn) {
+  if (typeof turn.Content !== 'string') return turn;
+  let envelope = null;
+  try { const value = JSON.parse(turn.Content); if (value && typeof value.action === 'string') envelope = value; } catch (_) {}
+  if (!envelope) return turn;
+  const out = {...turn, action: envelope.action};
+  if (envelope.toolname) out.toolname = envelope.toolname;
+  if (envelope.reason) out.reason = envelope.reason;
+  if (envelope.payload !== undefined) out.payload = envelope.payload;
+  return out;
+}
 const turns = [
   {Role:'assistant',At:'2026-01-02T03:04:05Z',Content:JSON.stringify({action:'done',payload:'All set.\n```sh\necho ok\n```'})},
   {Role:'assistant',Content:JSON.stringify({action:'tool',toolname:'edit',reason:'Fix typo',payload:{path:'/file',old_string:'old',new_string:'<script>alert(1)</script>'}})},
   {Role:'assistant',Content:'<img src=x onerror=alert(1)>'}
-];
+].map(t => historyTurn(t));
 page.run('renderTurns(' + JSON.stringify(turns) + ')');
 assert.match(page.get('history').textContent, /Complete/);
 assert.match(page.get('history').textContent, /Fix typo/);
@@ -281,13 +302,21 @@ assert.equal(page.get('reasoning-text').textContent, '');
 assert.equal(page.get('live-progress').children.length, 1, 'only the finished reasoning block is logged; tools are not');
 assert.match(page.get('live-progress').textContent, /first second/, 'finished reasoning is appended to the context log');
 assert.ok(!page.get('live-progress').textContent.includes('echo ok'), 'tool calls and output are not logged in the context panel');
-page.run('durable=' + JSON.stringify([{Role:'assistant',Kind:'output',Content:JSON.stringify({action:'tool',toolname:'execute',payload:'echo ok'})},{Role:'user',Kind:'tool_result',Content:'[execute result]\nCMD: echo ok\nok'}]) + '; paintConversation()');
+// The stored observation is written by the loop as "[exec result]: exit code N"
+// followed by the output; the fixture uses that shape so the card is what a
+// served transcript actually produces.
+page.run('durable=' + JSON.stringify([{Role:'assistant',Kind:'output',Content:JSON.stringify({action:'tool',toolname:'execute',payload:'echo ok'})},{Role:'user',Kind:'tool_result',Content:'[exec result]: exit code 0\nok'}].map(t => historyTurn(t))) + '; paintConversation()');
 assert.equal(page.get('history').children.length, 1, 'persisted tool result nests under its call');
 assert.equal(page.get('live-progress').children.length, 1, 'durable refresh preserves the independent context log');
-assert.match(page.get('history').textContent, /Execution log/, 'streamed output survives durable refresh');
+// One Output per card: the stored result is the record, the streamed copy is not
+// drawn beside it, and the outcome rides on the badge line as a chip.
+assert.match(page.get('history').textContent, /Output/, 'the result is one disclosure');
+assert.ok(!page.get('history').textContent.includes('Execution log'), 'the streamed copy is not duplicated next to the stored one');
+assert.equal(descendants(page.get('history')).filter(n => n.tag === 'summary' && n.textContent === 'Output').length, 1, 'one Output disclosure, not Result plus Execution log');
+assert.equal(descendants(page.get('history')).find(n => /\btool-status\b/.test(n.className)).textContent, 'exit 0', 'the outcome is a chip on the badge line');
 page.run('paintConversation()');
 assert.equal(page.get('history').children.length, 1, 'repeat refresh remains idempotent');
-assert.equal(descendants(page.get('history')).filter(n => n.tag === 'summary' && n.textContent === 'Result').length, 1);
+assert.equal(descendants(page.get('history')).filter(n => n.tag === 'summary' && n.textContent === 'Output').length, 1, 'and does not stack a second Output');
 page.run("historyTotal=2; activity({type:'tool_call',data:{Name:'execute',Detail:'echo ok'}})");
 assert.equal(page.get('live-progress').children.length, 1, 'tool calls are not logged in the context panel');
 assert.equal(page.get('events').scrollTop, 1000, 'activity always follows latest');
@@ -334,7 +363,8 @@ page.run("composerKey({key:'Enter',preventDefault(){globalThis.prevented=true}})
 
 function completion(content, action = 'done') {
   const p = browser();
-  p.run('renderTurns(' + JSON.stringify([{Role:'assistant', Content:JSON.stringify({action, payload:content})}]) + ')');
+  const turn = historyTurn({Role:'assistant', Content:JSON.stringify({action, payload:content})});
+  p.run('renderTurns(' + JSON.stringify([turn]) + ')');
   return p.get('history');
 }
 // The minimal DOM does not pretend to implement DOMPurify. Test fail-closed
@@ -354,7 +384,7 @@ assert.equal(wiring.run("completeProse('**bold**').textContent"), 'sanitized');
 assert.equal(wiring.run("options.renderer.html({text:'<img src=x>'})"), '&lt;img src=x&gt;');
 // The model's reason is Markdown too: it must go through the same renderer as
 // the payload, keep its muted styling, and never be left as a plain-text span.
-wiring.run("renderTurns(" + JSON.stringify([{Role:'assistant', Content:JSON.stringify({action:'done', payload:'**answer**', reason:'checked **disk**'})}]) + ")");
+wiring.run("renderTurns(" + JSON.stringify([historyTurn({Role:'assistant', Content:JSON.stringify({action:'done', payload:'**answer**', reason:'checked **disk**'})})]) + ")");
 const reasonNodes = descendants(wiring.get('history')).filter(n => /\breason-text\b/.test(n.className));
 assert.equal(reasonNodes.length, 1);
 assert.match(reasonNodes[0].className, /\bmarkdown\b/, 'reason is rendered as Markdown');
@@ -364,7 +394,7 @@ assert.ok(!descendants(reasonNodes[0]).some(n => n.tag === 'span'), 'no plain-te
 // the Markdown renderer. An `ask` reply used to bypass it and show its raw "###"
 // and "**" while identical text in a `done` reply rendered.
 for (const action of ['done', 'ask', 'terminate']) {
-  wiring.run("$('history').replaceChildren(); renderTurns(" + JSON.stringify([{Role:'assistant', Content:JSON.stringify({action, payload:'## Heading\n\n**bold**'})}]) + ")");
+  wiring.run("$('history').replaceChildren(); renderTurns(" + JSON.stringify([historyTurn({Role:'assistant', Content:JSON.stringify({action, payload:'## Heading\n\n**bold**'})})]) + ")");
   const marked = descendants(wiring.get('history')).filter(n => n.className === 'markdown');
   assert.equal(marked.length, 1, action + ' payload is rendered as Markdown');
   assert.equal(marked[0].textContent, 'sanitized');
@@ -373,17 +403,18 @@ for (const action of ['done', 'ask', 'terminate']) {
 // A service's report and its "nothing to do" yield get their own heading and
 // card treatment, so they stand out from an ordinary chat answer.
 for (const [action, heading] of [['inform', '📢 PAI'], ['yield', '⏸️ PAI']]) {
-  wiring.run("$('history').replaceChildren(); renderTurns(" + JSON.stringify([{Role:'assistant', Content:JSON.stringify({action, payload:'notice'})}]) + ")");
+  wiring.run("$('history').replaceChildren(); renderTurns(" + JSON.stringify([historyTurn({Role:'assistant', Content:JSON.stringify({action, payload:'notice'})})]) + ")");
   const card = wiring.get('history').children[0];
   assert.ok(card.classes.has('action-' + action), action + ' has its own card class');
   const title = descendants(card).find(n => /\bturn-heading\b/.test(n.className));
   assert.equal(title.textContent, heading, action + ' heading names the action');
 }
-// The runtime trims an over-run for replay, but the stored turn still carries it.
-// A model that writes a second action must not turn the card into raw JSON; the
-// first accepted action still names it.
+// The host trims an over-run for replay, but the stored Content still carries it
+// and the projection names the first accepted action. Shown partly projected —
+// exactly what the wire sends — a trailing second action must not turn the card
+// into raw protocol JSON.
 wiring.run("$('history').replaceChildren(); renderTurns(" + JSON.stringify([
-  {Role:'assistant', Kind:'output', Content:'{"action":"inform","payload":"level 4.4"}{"action":"inform","payload":"again"}'},
+  {Role:'assistant', Kind:'output', Content:'{"action":"inform","payload":"level 4.4"}{"action":"inform","payload":"again"}', action:'inform', payload:'level 4.4', reason:''},
 ]) + ")");
 const overrun = wiring.get('history').children[0];
 assert.ok(overrun.classes.has('action-inform'), 'an over-run report keeps its card class');
@@ -391,16 +422,48 @@ assert.ok(!descendants(overrun).some(n => n.className === 'prose'), 'protocol JS
 assert.ok(descendants(overrun).some(n => n.className === 'markdown'), 'the accepted payload renders as prose');
 assert.match(overrun.textContent, /Report/, 'the action is labelled');
 // A tool payload is a command, not prose: it never becomes Markdown.
-wiring.run("$('history').replaceChildren(); renderTurns(" + JSON.stringify([{Role:'assistant', Content:JSON.stringify({action:'tool', toolname:'execute', payload:'echo **hi**'})}]) + ")");
+wiring.run("$('history').replaceChildren(); renderTurns(" + JSON.stringify([historyTurn({Role:'assistant', Content:JSON.stringify({action:'tool', toolname:'execute', payload:'echo **hi**'})})]) + ")");
 assert.ok(!descendants(wiring.get('history')).some(n => n.className === 'markdown'), 'a tool payload stays a command');
 wiring.run("DOMPurify.sanitize = () => { throw Error('failure'); }");
 assert.equal(wiring.run("completeProse('**bold**').textContent"), '**bold**');
 
+// A summary checkpoint is the model's stand-in for turns that are no longer
+// replayed. Its internal label belongs in the heading, and its body is Markdown
+// like any other model prose — it used to print the label and raw syntax.
+const summarised = browser();
+summarised.run('renderTurns(' + JSON.stringify([
+  historyTurn({Role:'system', Kind:'summary', Content:'[conversation summary so far]\nCURRENT: the gate is closed; see `state.json`.'}),
+]) + ')');
+const summaryCard = summarised.get('history').children[0];
+assert.match(summaryCard.className, /\bsummary\b/, 'a checkpoint gets its own quiet card');
+const summaryHeading = descendants(summaryCard).find(n => /\bturn-heading\b/.test(n.className));
+assert.match(summaryHeading.textContent, /Summary/, 'the internal label becomes a heading');
+assert.ok(!summaryCard.textContent.includes('[conversation summary so far]'), 'the internal label is not left in the prose');
+assert.match(summaryCard.textContent, /state\.json/, 'the summary body is shown');
+
+// The browser never parses protocol JSON: a stored turn carries the host's
+// parsed envelope, and a turn the host could not parse arrives without one and is
+// shown exactly as stored rather than being guessed at locally.
+const projected = browser();
+projected.run('renderTurns(' + JSON.stringify([
+  historyTurn({Role:'assistant', Kind:'output', Content:JSON.stringify({action:'done', payload:'**shipped**'})}),
+  {Role:'assistant', Kind:'output', Content:'{"action":"done","payload":"half a re'},
+]) + ')');
+const projectedHistory = projected.get('history');
+assert.match(projectedHistory.textContent, /Complete/, 'a projected reply keeps its action heading');
+// The second turn has no projection because the host could not parse it, and the
+// browser must not try: it stays the stored text. The contract is the projection
+// itself — a turn with an action renders as that action, one without stays raw.
+const projectedTurn = historyTurn({Role:'assistant', Kind:'output', Content:JSON.stringify({action:'done', payload:'**shipped**'})});
+assert.equal(projected.run('turnResponse(' + JSON.stringify(projectedTurn) + ').action'), 'done', 'the host-projected turn renders as its action');
+assert.equal(projected.run('turnResponse(' + JSON.stringify({Role:'assistant', Content:'{"action":"done","payload":"x"}'}) + ')'), null, 'a turn without a projection is not parsed locally');
+assert.ok(descendants(projectedHistory).some(n => n.className === 'prose' && n.textContent.includes('half a re')), 'an unparsed turn is shown as stored');
+
 // A payload whose fields are all known renders labelled fields rather than a raw
 // JSON dump, which is what the search tools' object payloads depend on.
 const search = browser();
-search.run('renderTurns(' + JSON.stringify([
-  {Role:'assistant', Content:JSON.stringify({action:'tool', toolname:'papersearch', payload:{source:'arxiv', query:'private decision tree', limit:5, sort:'relevance', year_from:2023}})}
+search.run('renderTurns(' + JSON.stringify([historyTurn(
+  {Role:'assistant', Content:JSON.stringify({action:'tool', toolname:'papersearch', payload:{source:'arxiv', query:'private decision tree', limit:5, sort:'relevance', year_from:2023}})})
 ]) + ')');
 const searchHistory = search.get('history');
 assert.match(searchHistory.textContent, /papersearch/, 'the tool name is shown');
@@ -410,8 +473,8 @@ assert.ok(!descendants(searchHistory).some(n => n.tag === 'summary' && n.textCon
 
 // A read call shows its line window as one range, not separate offset/limit rows.
 const reader = browser();
-reader.run('renderTurns(' + JSON.stringify([
-  {Role:'assistant', Content:JSON.stringify({action:'tool', toolname:'read', payload:{path:'/a/b.go', offset:100, limit:150}})}
+reader.run('renderTurns(' + JSON.stringify([historyTurn(
+  {Role:'assistant', Content:JSON.stringify({action:'tool', toolname:'read', payload:{path:'/a/b.go', offset:100, limit:150}})})
 ]) + ')');
 const readText = reader.get('history').textContent;
 assert.match(readText, /\/a\/b\.go/, 'read shows the path');
@@ -420,13 +483,69 @@ assert.match(readText, /\/a\/b\.go 100:249/, 'read appends the inclusive line ra
 assert.ok(!/Lines/.test(readText), 'read does not add a separate Lines row');
 assert.ok(!/offset/.test(readText) && !/limit/.test(readText), 'read does not show offset/limit rows');
 
+// A tool result is one line of status on the badge and one Output disclosure. The
+// old card repeated itself: the stored result under "Result" and the same bytes
+// again under "Execution log", plus a "Raw details" JSON block for a payload that
+// held nothing but the working directory.
+const call = (toolname, payload) => historyTurn({Role:'assistant', Kind:'output', Content:JSON.stringify({action:'tool', toolname, payload})});
+const result = content => ({Role:'user', Kind:'tool_result', Content:content});
+const outcomes = browser();
+outcomes.run('renderTurns(' + JSON.stringify([
+  call('read', {path:'/a/b.go', offset:12, limit:29}), result('[read result]\nFILE: /a/b.go\nLINES: 12–40 of 213\npackage main'),
+  call('edit', {path:'/a/b.go', old_string:'a', new_string:'b'}), result('[edit result]\nFILE: /a/b.go\nREPLACED: 2 occurrences\nFIRST_CHANGED_LINE: 7'),
+  call('execute', 'false'), result('[exec result]: exit code 1\nboom'),
+  call('write', {path:'/n.go', content:'x'}), result('[write result]\nFILE: /n.go\nCREATED: 3 lines'),
+]) + ')');
+const outcomeCards = [...outcomes.get('history').children];
+const chipOf = card => descendants(card).find(n => /\btool-status\b/.test(n.className)).textContent;
+assert.equal(outcomeCards.length, 4, 'each call and its result is one card');
+assert.equal(chipOf(outcomeCards[0]), '12–40 of 213', 'a read states its window');
+assert.match(outcomeCards[0].textContent, /package main/, 'and its body is the output');
+assert.equal(chipOf(outcomeCards[1]), '2 occurrences · line 7', 'an edit states what changed and where');
+assert.equal(chipOf(outcomeCards[2]), 'exit 1', 'a failed command states its exit code');
+assert.ok(/\bfailed\b/.test(descendants(outcomeCards[2]).find(n => /\btool-status\b/.test(n.className)).className), 'and is marked failed');
+assert.equal(chipOf(outcomeCards[3]), 'new file · 3 lines', 'a write states what it created');
+// The result body is one Output, and only the calls whose result HAS a body get
+// one: an edit or write observation is its header alone (the path and the diff
+// already sit on the card), so it adds no empty disclosure to click.
+for (const card of outcomeCards) {
+  const outputs = descendants(card).filter(n => n.tag === 'summary' && n.textContent === 'Output');
+  assert.ok(outputs.length <= 1, 'a card never stacks Output disclosures');
+  assert.ok(!descendants(card).some(n => n.tag === 'summary' && n.textContent === 'Result'), 'the old Result heading is gone');
+}
+assert.match(outcomeCards[0].textContent, /package main/, 'the stored output is the Output body');
+assert.match(outcomeCards[2].textContent, /boom/, 'a failed command keeps its output');
+assert.equal(descendants(outcomeCards[1]).filter(n => n.tag === 'summary' && n.textContent === 'Output').length, 0, 'an edit result with no body adds no empty disclosure');
+
+// A working directory is a caption on the command, not a field: it used to be the
+// entire content of a "Raw details" JSON block under every execute card that named
+// one. A write shows its path and folds its content behind one disclosure.
+const shaped = browser();
+shaped.run('renderTurns(' + JSON.stringify([
+  call('execute', {cmd:'go test ./...', dir:'/srv/app'}),
+  call('write', {path:'/n.go', content:'package main'}),
+  call('edit', {path:'/a.go', old_string:'old', new_string:'new'}),
+]) + ')');
+const shapedCards = [...shaped.get('history').children];
+assert.match(shapedCards[0].textContent, /in \/srv\/app/, 'the working directory is one caption line');
+assert.ok(!descendants(shapedCards[0]).some(n => n.tag === 'summary' && n.textContent === 'Raw details'), 'a named directory no longer produces a Raw details block');
+assert.match(shapedCards[1].textContent, /\/n\.go/, 'a write shows the path it created');
+assert.equal(descendants(shapedCards[1]).filter(n => n.tag === 'summary' && n.textContent === 'Content').length, 1, 'and folds its content into one disclosure');
+// One diff, not two: the removed and added lines of an edit form a single patch
+// rather than "old_string" and "new_string" blocks side by side.
+const shapedDiff = descendants(shapedCards[2]).filter(n => n.tag === 'pre' && /\bdiff\b/.test(n.className));
+assert.equal(shapedDiff.length, 1, 'an edit shows one diff');
+const shapedLines = descendants(shapedCards[2]).filter(n => n.tag === 'span' && /diff-line/.test(n.className));
+assert.deepEqual(shapedLines.map(n => n.textContent), ['-old\n', '+new'], 'removed then added, as a patch reads');
+assert.ok(/-remove/.test(shapedLines[0].className) && /-add/.test(shapedLines[1].className), 'and each line is tinted by direction');
+
 // A chained command in a chat card is numbered at its operators, like the CLI,
 // rather than arriving as one long wrapped line. A single command stays plain.
 const commands = browser();
 commands.run('renderTurns(' + JSON.stringify([
   {Role: 'assistant', Kind: 'output', Content: JSON.stringify({action: 'tool', toolname: 'execute', payload: 'cd /srv && go build ./... && go test ./...'})},
   {Role: 'assistant', Kind: 'output', Content: JSON.stringify({action: 'tool', toolname: 'execute', payload: 'ls -la'})},
-]) + ')');
+].map(t => historyTurn(t))) + ')');
 const cmdList = descendants(commands.get('history')).find(n => n.className === 'command-detail');
 assert.ok(cmdList, 'a chained command renders as a command list');
 assert.equal(cmdList.textContent, '   1 cd /srv &&\n   2 go build ./... &&\n   3 go test ./...\n', 'segments are numbered in order with their operators');
@@ -591,6 +710,43 @@ assert.equal(sidebar.get('toggle-sessions-list').attributes['aria-expanded'], 't
 sidebar.run("localStorage.setItem('pai.sessions-collapsed','1'); applySessionsCollapsed(storedSessionsCollapsed())");
 assert.equal(sidebar.get('sessions-body').hidden, true, 'a remembered collapse is restored on boot');
 
+// A phone has no height to spare, so the composer's trust switches and the two
+// occasional replies start folded and the settings grid starts collapsed. A wide
+// screen is unchanged: the same markup, nothing hidden.
+// The harness stops before the boot block (it would issue API calls), so the boot
+// step is invoked explicitly here — that is exactly what runs on a real page.
+const phone = browser({phone: true});
+assert.equal(phone.run('phoneLayout()'), true, 'the harness reports the phone breakpoint');
+phone.run('applyLayoutDefaults()');
+assert.equal(phone.get('composer-trust').hidden, true, 'a phone starts with the composer options folded');
+assert.equal(phone.get('apply-plan').hidden, true, 'the occasional replies fold with them');
+assert.equal(phone.get('config-body').hidden, true, 'and the settings grid starts collapsed');
+assert.equal(phone.get('composer-options').attributes['aria-expanded'], 'false', 'the toggle reports the folded state');
+// Send and Cancel must never fold away: they are the only way to act.
+assert.notEqual(phone.get('send').hidden, true, 'send stays reachable');
+assert.notEqual(phone.get('cancel').hidden, true, 'cancel stays reachable');
+phone.run('applyComposerCollapsed(!composerCollapsed())');
+assert.equal(phone.get('composer-trust').hidden, false, 'the toggle reopens the options');
+assert.equal(phone.run("localStorage.getItem('pai.composer-collapsed')"), '0', 'an explicit choice is remembered');
+const wide = browser();
+assert.equal(wide.run('phoneLayout()'), false);
+assert.equal(wide.get('composer-trust').hidden, false, 'a wide screen keeps the composer open');
+assert.equal(wide.get('config-body').hidden, false, 'and the settings grid open');
+// A drawer over the conversation has two ways out: the scrim (touch) and Escape
+// (keyboard). Both leave the header button reporting the truth.
+const drawer = browser({phone: true});
+// The test double implements toggle/remove/contains (what app.js uses), not add.
+// The click handlers are wired below the harness's truncation point, so this
+// exercises the handler body the scrim and Escape both call.
+drawer.run("$('app').classList.toggle('sessions-open', true); $('toggle-sessions').setAttribute('aria-expanded','true')");
+assert.equal(drawer.run('drawerOpen()'), true);
+drawer.run('closeDrawers()');
+assert.equal(drawer.run('drawerOpen()'), false, 'the scrim closes the drawer');
+assert.equal(drawer.get('toggle-sessions').attributes['aria-expanded'], 'false', 'and the button reports it');
+drawer.run("$('app').classList.toggle('activity-open', true)");
+drawer.run('closeDrawers()');
+assert.equal(drawer.run('drawerOpen()'), false, 'both drawers close together');
+
 if (process.env.PAI_WEB_JSDOM) {
   const {JSDOM} = require(process.env.PAI_WEB_JSDOM);
   const dom = new JSDOM(fs.readFileSync(__dirname + '/index.html', 'utf8'), {runScripts:'outside-only', url:'https://pai.example'});
@@ -600,7 +756,7 @@ if (process.env.PAI_WEB_JSDOM) {
   // local: a bare window.eval(source) therefore leaves completeProse undefined and
   // these tests unable to run. Evaluate it inside a function and hand the pieces
   // back explicitly instead.
-  const exposed = ['completeProse', 'prose', 'safeMarkdownURL', 'renderTurns'];
+  const exposed = ['completeProse', 'prose', 'safeMarkdownURL', 'renderTurns', 'turnResponse', 'summaryParts', 'markdownFallback'];
   window.eval('globalThis.__app = (function(){\n' + source + '\nreturn {' + exposed.join(', ') + '};})()');
   const app = window.__app;
   const render = value => app.completeProse(String(value));
@@ -615,8 +771,9 @@ if (process.env.PAI_WEB_JSDOM) {
   assert.match(hostile.textContent, /<script>/);
   assert.match(render('![alt](https://example.com/image)').textContent, /alt/);
   // The reported bug, end to end in a real DOM: an `ask` reply is prose like any
-  // other, so its Markdown must render instead of printing its raw syntax.
-  app.renderTurns([{Role:'assistant', Kind:'output', Content:JSON.stringify({action:'ask', payload:'## Question\n\n**must** read this:\n\n- one\n- two'})}]);
+  // other, so its Markdown must render instead of printing its raw syntax. The
+  // turn carries the host's projection, which is what a served transcript sends.
+  app.renderTurns([historyTurn({Role:'assistant', Kind:'output', Content:JSON.stringify({action:'ask', payload:'## Question\n\n**must** read this:\n\n- one\n- two'})})]);
   const askCard = window.document.getElementById('history');
   assert.ok(askCard.querySelector('h2') && askCard.querySelector('strong'), 'an ask reply renders its Markdown');
   assert.equal(askCard.querySelectorAll('li').length, 2, 'its list renders as list items');
@@ -867,7 +1024,9 @@ async function verifyModels() {
 // async (never await at the top level: this file is CommonJS).
 async function verifyRewind() {
   const p = browser();
-  p.run("selected='one'; historyTotal=9; historyOffset=2; sessionBusy=false; durable=[{Role:'user',Kind:'input',Content:'do x'},{Role:'assistant',Kind:'output',Content:JSON.stringify({action:'done',payload:'ok'})}]; api=async(path,body)=>{globalThis.rewound=[path,body];return {ok:true};}; loadSnapshot=async()=>{}; refreshHistory=async()=>{}; sessions=async()=>{}; renderTurns(durable)");
+  // The page's VM has no fixture helper, so the projected turn is passed in
+  // already shaped the way a served history carries it.
+  p.run("selected='one'; historyTotal=9; historyOffset=2; sessionBusy=false; durable=[{Role:'user',Kind:'input',Content:'do x'},{" + JSON.stringify(historyTurn({Role:'assistant',Kind:'output',Content:JSON.stringify({action:'done',payload:'ok'})})).slice(1, -1) + "}]; api=async(path,body)=>{globalThis.rewound=[path,body];return {ok:true};}; loadSnapshot=async()=>{}; refreshHistory=async()=>{}; sessions=async()=>{}; renderTurns(durable)");
   const button = p.get('history').children[0].children.find(node => node.className === 'rewind');
   assert.ok(button, 'a user input card offers a rewind button');
   const pending = button.onclick();

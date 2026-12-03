@@ -234,6 +234,26 @@ main > header h2 {
     display: none;
 }
 
+/* The header actions are icon-first so a phone spends one short row on them. The
+   glyph is always present; the word is what the media query drops, and the title
+   attribute keeps it discoverable. */
+.header-actions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.action-icon {
+    font-size: 15px;
+    line-height: 1;
+}
+
+/* A drawer over the conversation gets a scrim to tap. It is inert on a wide
+   screen, where the same panels are columns and nothing is covered. */
+#scrim {
+    display: none;
+}
+
 #state {
     color: var(--accent);
     /* Status text changes on every phase tick; keep it on one ellipsized line so
@@ -838,10 +858,74 @@ header p {
     animation: busy-spin 2s ease-in-out infinite;
 }
 
-.progress-status .busy-indicator,
 .tool-card .busy-indicator {
     margin-right: 6px;
     vertical-align: middle;
+}
+
+/* A tool's outcome rides on its badge line, next to the tool name: one small fact
+   ("exit 0", "12–40 / 213", "3 replacements", "running…") where the eye already
+   is, instead of a heading inside the card's body. */
+.tool-status {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--soft);
+    color: var(--muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.tool-status:empty {
+    display: none;
+}
+
+.tool-status.failed {
+    background: var(--diff-remove-bg);
+    color: var(--red);
+}
+
+/* A tool's reason explains the call, so it sits under the badge as a quiet aside
+   rather than in a labelled block with a rule of its own. */
+.tool-card .reason-text {
+    margin: 4px 0 0;
+    font-size: 13px;
+}
+
+.tool-card .reason-text p {
+    margin: 0;
+}
+
+/* The one disclosure a tool result adds. A tool card is a step, not a page: it
+   stays short and the output is one click away. */
+.tool-log {
+    margin-top: 8px;
+}
+
+.tool-log summary {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+/* "Raw details" is the escape hatch for a payload field the card does not label.
+   Kept quiet and last, so it never competes with the command itself. */
+.raw-details {
+    margin-top: 6px;
+}
+
+.raw-details summary {
+    font-size: 11px;
+}
+
+/* A command's working directory, as a caption above the command block: quieter than
+   the command, because the command is what the reader is looking for. */
+.tool-dir {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
 }
 
 /* ── Conversation ──────────────────────────────────────────── */
@@ -977,6 +1061,19 @@ header p {
 }
 
 .turn.assistant.action-yield .turn-heading {
+    color: var(--muted);
+}
+
+/* A summary checkpoint stands in for turns that are no longer replayed: it is the
+   model's own note, not an answer, so a dashed rail and muted heading keep it
+   distinct from a reply without implying a warning. */
+.turn.summary {
+    background: var(--panel);
+    border-style: dashed;
+    box-shadow: none;
+}
+
+.turn.summary .turn-heading {
     color: var(--muted);
 }
 
@@ -1172,11 +1269,7 @@ header p {
     overflow: auto;
 }
 
-.progress-status {
-    color: var(--muted);
-    font-size: 12px;
-    margin-top: 10px;
-}
+
 
 /* ── Markdown rendered replies ─────────────────────────────── */
 
@@ -1317,6 +1410,23 @@ header p {
 }
 
 /* ── Composer ──────────────────────────────────────────────── */
+
+/* Shown only on a phone (the media query turns it on): a wide dock is one thin row
+   and has nothing to fold. */
+.composer-options {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    margin-bottom: 6px;
+    padding: 2px 6px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    background: none;
+    border-color: transparent;
+}
 
 .composer-dock {
     border-top: 1px solid var(--border);
@@ -2193,6 +2303,13 @@ header p {
 /* ── Responsive ────────────────────────────────────────────── */
 
 @media (max-width: 1150px) {
+    /* At this width the side panels become drawers over the conversation. The
+       header stays above them (a higher z-index) so the button that opened a
+       drawer can close it; --drawer-top is the room it occupies, and the phone
+       block raises it for its own taller header. */
+    :root {
+        --drawer-top: 76px;
+    }
     #app {
         grid-template-columns: 220px minmax(0, 1fr);
     }
@@ -2206,10 +2323,29 @@ header p {
         width: min(340px, 90vw);
         z-index: 4;
         box-shadow: -10px 0 40px #0004;
-        padding-top: 75px;
+        padding-top: var(--drawer-top);
+        max-height: 100dvh;
+        overflow-y: auto;
     }
     #app.activity-open #activity {
         display: flex;
+    }
+    #scrim {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 3;
+        background: #0006;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.15s;
+    }
+    /* The scrim only exists under an open drawer: a dimmed conversation with no
+       panel over it would read as a modal state that is not there. */
+    #app.sessions-open #scrim,
+    #app.activity-open #scrim {
+        opacity: 1;
+        pointer-events: auto;
     }
     .header-actions {
         position: relative;
@@ -2217,7 +2353,15 @@ header p {
     }
 }
 
+/* ── Phone ────────────────────────────────────────────────────
+   One column, two drawers, and as little standing chrome as possible: the header
+   is a single row of icon buttons, the settings grid and the composer's optional
+   controls fold away, and the timeline takes the full width instead of the wide
+   screen's fixed reading column. */
 @media (max-width: 800px) {
+    :root {
+        --drawer-top: 112px;
+    }
     #app {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -2228,26 +2372,46 @@ header p {
         display: none;
         position: fixed;
         inset: 0 auto 0 0;
-        width: 260px;
+        width: min(260px, 86vw);
         z-index: 4;
         box-shadow: 10px 0 40px #0004;
-        padding-top: 75px;
+        /* The drawer starts under the header rather than off the top edge, so the
+           buttons that opened it stay visible and can close it. */
+        padding: var(--drawer-top) 16px 22px;
     }
     #app.sessions-open #sidebar {
         display: flex;
     }
     main > header {
         /* One column on a narrow screen: the actions sit above the title row, as
-           they did when they were floated. */
+           they did when they were floated. Padding is tighter than the tablet
+           rule above because every row here costs conversation height. */
         grid-template-columns: minmax(0, 1fr);
-        padding: 16px;
+        padding: 10px 12px;
+        gap: 4px;
     }
+    /* Header: one line of icon buttons above the title, instead of the three
+       stacked rows the default layout's padding leaves room for. The word is
+       dropped by CSS and kept in the title attribute for discovery. */
     .header-actions {
         grid-column: 1;
         grid-row: 1;
-        margin-bottom: 10px;
+        margin-bottom: 4px;
         position: relative;
         z-index: 5;
+    }
+    .header-actions button {
+        padding: 4px 8px;
+        font-size: 12px;
+    }
+    .action-text {
+        display: none;
+    }
+    .action-icon {
+        font-size: 16px;
+    }
+    main > header h2 {
+        font-size: 17px;
     }
     .session-title-row {
         grid-row: 2;
@@ -2256,28 +2420,87 @@ header p {
         grid-row: 3;
     }
     #conversation {
-        padding: 16px;
+        padding: 12px;
     }
-    .composer-dock {
-        padding: 12px 16px;
-    }
-    .header-actions {
-        float: none;
-        margin-bottom: 10px;
-        position: relative;
-        z-index: 5;
-    }
+    /* Composer: one column, with the occasional controls folded by app.js. */
     .composer-row {
         flex-direction: column;
     }
     .composer-trust {
         flex-basis: auto;
     }
+    .actions {
+        grid-template-columns: 1fr 1fr;
+    }
     .actions button {
         width: auto;
     }
+    /* The dock is the tallest thing on the page and the least often used in full.
+       It ships with a one-line summary of its own: the textarea, then a row that
+       reveals the trust switches and the occasional replies. */
+    .composer-dock {
+        padding: 8px 12px 10px;
+        max-height: 45dvh;
+    }
+    #composer label {
+        font-size: 13px;
+        margin-bottom: 2px;
+    }
+    #composer textarea {
+        min-height: 44px;
+    }
+    .composer-options {
+        display: inline-flex;
+    }
+    .composer-options[aria-expanded='true'] .config-caret {
+        transform: none;
+    }
+    .composer-options[aria-expanded='false'] .config-caret {
+        transform: rotate(-90deg);
+    }
+    .composer-trust {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    /* The reasoning preview only becomes visible in the wide container query, so on
+       a phone the model's thinking was collected and then never shown. Here it is a
+       bottom sheet: full width, above the composer, and pinned — the wide-screen
+       float and drag offset would otherwise be able to put it offscreen. */
+    #reasoning-preview {
+        display: flex;
+        position: fixed;
+        left: 12px !important;
+        right: 12px;
+        top: auto !important;
+        bottom: 12px;
+        transform: none !important;
+        width: auto;
+        max-width: none;
+        height: auto;
+        max-height: 42dvh;
+        z-index: 6;
+    }
     .turn {
-        padding: 14px;
+        padding: 12px;
+        font-size: 15px;
+    }
+    /* Reading width: the fixed 78cqw column and the 78% side column are a wide
+       screen layout; on a phone the timeline takes the whole width. */
+    #history,
+    #pending {
+        width: 100%;
+        max-width: 100%;
+    }
+    #pending {
+        left: 0;
+        transform: translateY(-50%);
+    }
+    .session-title-row h2 {
+        font-size: 16px;
+    }
+    .status-row {
+        flex-wrap: wrap;
     }
 }
 

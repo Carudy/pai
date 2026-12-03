@@ -95,15 +95,17 @@
                             type="button"
                             aria-controls="sidebar"
                             aria-expanded="false"
+                            title="Open the session list"
                         >
-                            Sessions</button
+                            <span class="action-icon" aria-hidden="true">☰</span><span class="action-text">Sessions</span></button
                         ><button
                             id="toggle-activity"
                             type="button"
                             aria-controls="activity"
                             aria-expanded="false"
+                            title="Open context and logs"
                         >
-                            Context</button
+                            <span class="action-icon" aria-hidden="true">◫</span><span class="action-text">Context</span></button
                         ><button
                             id="theme-toggle"
                             type="button"
@@ -285,8 +287,20 @@
                 </div>
                 <div class="composer-dock" id="composer-dock">
                     <form id="composer">
+                        <!-- On a phone the two trust switches and four buttons would take
+                             every remaining row. This toggle collapses them into a single
+                             line; it is hidden on a wide screen, where the dock is thin. -->
+                        <button
+                            id="composer-options"
+                            type="button"
+                            class="composer-options"
+                            aria-controls="composer-trust apply-plan steer"
+                            aria-expanded="false"
+                        >
+                            <span class="config-caret" aria-hidden="true">▾</span> Options &amp; trust
+                        </button>
                         <div class="composer-row">
-                            <div class="composer-trust">
+                            <div class="composer-trust" id="composer-trust">
                                 <label
                                     class="switch"
                                     for="trust-all"
@@ -329,15 +343,18 @@
                                     >Open a session to send instructions</span
                                 >
                             </div>
-                            <div class="actions">
+                            <!-- One 2x2 pad on a wide screen. On a phone Send and Cancel stay
+                                 and the two occasional replies collapse into the options row;
+                                 app.js decides which, from the same breakpoint. -->
+                            <div class="actions" id="composer-actions">
                                 <button id="send" class="primary" type="submit" title="Send an instruction; queued while PAI is busy" disabled>
                                     Send</button
+                                ><button id="cancel" type="button" title="Stop the current step" disabled>
+                                    Cancel</button
                                 ><button id="apply-plan" type="button" title="Auto-reply: send &quot;Apply your plan.&quot; without touching your draft" disabled>
                                     Apply plan</button
                                 ><button id="steer" type="button" title="Redirect the running task at its next step" disabled>
-                                    Steer</button
-                                ><button id="cancel" type="button" title="Stop the current step" disabled>
-                                    Cancel
+                                    Steer
                                 </button>
                             </div>
                         </div>
@@ -382,6 +399,10 @@
                     <div id="diagnostics"></div>
                 </div>
             </aside>
+            <!-- Dims the conversation while a drawer covers it on a small screen, and
+                 closes that drawer when tapped. Presentation only: the drawer buttons
+                 and Escape are the accessible paths, this is the thumb-sized one. -->
+            <div id="scrim" aria-hidden="true"></div>
         </div>
         <div id="edit-panel" class="panel-overlay" hidden>
             <div class="panel-card" role="dialog" aria-modal="true" aria-labelledby="edit-title">

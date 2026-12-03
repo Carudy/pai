@@ -362,25 +362,14 @@ function logDetails(node, title, value, open = false) {
   // arrives, instead of waiting for the whole conversation to be repainted.
   return details.lastElementChild;
 }
-// The protocol's actions, mirroring chat.knownActions. A response wrapped in prose
-// or followed by more output is accepted only when a candidate names one of these,
-// so a nested payload object cannot be mistaken for the response. Service-only
-// actions belong here too: without them a report rendered as raw protocol JSON.
-const RESPONSE_ACTIONS = ['tool', 'ask', 'done', 'terminate', 'inform', 'yield'];
-function parsedResponse(content) {
-  try { const value = JSON.parse(content); if (value && typeof value.action === 'string') return value; } catch (_) {}
-  // Accepted model responses can be wrapped in prose or a code fence.
-  for (let start = content.indexOf('{'); start >= 0; start = content.indexOf('{', start + 1)) {
-    let depth = 0, quoted = false, escaped = false;
-    for (let i = start; i < content.length; i++) {
-      const c = content[i];
-      if (quoted) { if (escaped) escaped = false; else if (c === '\\') escaped = true; else if (c === '"') quoted = false; }
-      else if (c === '"') quoted = true;
-      else if (c === '{') depth++;
-      else if (c === '}' && --depth === 0) { try { const value = JSON.parse(content.slice(start, i + 1)); if (RESPONSE_ACTIONS.includes(value.action)) return value; } catch (_) {} break; }
-    }
-  }
-  return null;
+// The host parses an accepted assistant reply and ships the envelope with the
+// turn (runner.HistoryTurn), so the browser never parses protocol JSON. Two
+// parsers drifted once: the copy here lacked the loop's control-character repair,
+// so a few stored replies rendered as raw protocol JSON. A turn the host could not
+// parse arrives without an action and is shown as stored text.
+function turnResponse(turn) {
+  if (!turn || turn.Role !== 'assistant' || typeof turn.action !== 'string' || !turn.action) return null;
+  return {action: turn.action, toolname: turn.toolname, payload: turn.payload, reason: turn.reason};
 }
 // ── API and small DOM helpers ───────────────────────────────
 function clearPending() {
@@ -500,9 +489,10 @@ function toggleTheme() {
 // The settings grid is collapsed on demand and the choice is remembered, like the
 // theme: it is a preference of this browser, not of the session.
 function configCollapsed() { return !!$('config-body').hidden; }
-function applyConfigCollapsed(collapsed) {
+function applyConfigCollapsed(collapsed, remember = true) {
   $('config-body').hidden = collapsed;
   $('toggle-config').setAttribute('aria-expanded', String(!collapsed));
+  if (!remember) return;
   try { localStorage.setItem(CONFIG_KEY, collapsed ? '1' : '0'); } catch (_) {}
 }
 function storedConfigCollapsed() { try { return localStorage.getItem(CONFIG_KEY) === '1'; } catch (_) { return false; } }
@@ -517,6 +507,49 @@ function applySessionsCollapsed(collapsed) {
   try { localStorage.setItem(SESSIONS_COLLAPSED_KEY, collapsed ? '1' : '0'); } catch (_) {}
 }
 function storedSessionsCollapsed() { try { return localStorage.getItem(SESSIONS_COLLAPSED_KEY) === '1'; } catch (_) { return false; } }
+// A phone has too little height to spend on chrome. Two blocks fold there and only
+// there: the session settings grid and the composer's trust switches plus the two
+// occasional replies. Send and Cancel stay reachable at every width.
+//
+// The breakpoint is read through matchMedia rather than assumed, so JS and CSS
+// cannot disagree about which layout is in force. A remembered preference wins;
+// with none stored, a phone starts collapsed (that is the point) and a wide screen
+// starts expanded.
+const phoneQuery = typeof matchMedia === 'function' ? matchMedia('(max-width: 800px)') : null;
+function phoneLayout() { return !!(phoneQuery && phoneQuery.matches); }
+function storedChoice(key) { try { const v = localStorage.getItem(key); return v === null ? null : v === '1'; } catch (_) { return null; } }
+
+const COMPOSER_KEY = 'pai.composer-collapsed';
+function composerCollapsed() { return !!$('composer-trust').hidden; }
+function applyComposerCollapsed(collapsed, remember = true) {
+  const hide = !!collapsed && phoneLayout();
+  for (const id of ['composer-trust', 'apply-plan', 'steer']) {
+    const node = $(id);
+    if (node) node.hidden = hide;
+  }
+  $('composer-options').setAttribute('aria-expanded', String(!hide));
+  if (!remember) return;
+  try { localStorage.setItem(COMPOSER_KEY, collapsed ? '1' : '0'); } catch (_) {}
+}
+// applyLayoutDefaults is the boot case: honour a stored choice, else collapse on a
+// phone and leave the wide layout alone. It runs once and again when the viewport
+// crosses the breakpoint, because a rotated phone should not keep a desktop dock.
+function applyLayoutDefaults() {
+  const phone = phoneLayout();
+  const storedComposer = storedChoice(COMPOSER_KEY);
+  const storedConfig = storedChoice(CONFIG_KEY);
+  applyComposerCollapsed(storedComposer === null ? phone : storedComposer, storedComposer !== null);
+  applyConfigCollapsed(storedConfig === null ? phone : storedConfig, storedConfig !== null);
+}
+// The scrim exists only to close a drawer on a touch screen: it is shown by the
+// same media query as the drawer, and a tap is the affordance the drawer buttons
+// already describe to a screen reader.
+function closeDrawers() {
+  $('app').classList.remove('sessions-open', 'activity-open');
+  $('toggle-sessions').setAttribute('aria-expanded', 'false');
+  $('toggle-activity').setAttribute('aria-expanded', 'false');
+}
+function drawerOpen() { return $('app').classList.contains('sessions-open') || $('app').classList.contains('activity-open'); }
 // The service bar is a stable one-line header when collapsed and a bounded
 // details panel when expanded. The choice is a browser preference, like the
 // session list and the theme.
@@ -1410,8 +1443,9 @@ function safeMarkdownURL(value) {
 }
 function completeProse(value) {
   value = String(value);
-  const literal = () => prose(value);
-  if (value.length > markdownLimit || !globalThis.marked?.parse || !globalThis.DOMPurify?.isSupported) return literal();
+  const literal = why => { markdownFallback(why); return prose(value); };
+  if (value.length > markdownLimit) return prose(value);
+  if (!globalThis.marked?.parse || !globalThis.DOMPurify?.isSupported) return literal('marked or DOMPurify is not loaded');
   try {
     // Disable raw HTML and images before parsing into a DOM, preventing even
     // detached image elements from initiating model-controlled network requests.
@@ -1435,7 +1469,16 @@ function completeProse(value) {
     const node = text('div', '', 'markdown');
     node.append(fragment);
     return node;
-  } catch { return literal(); }
+  } catch { return literal('the sanitizer rejected the rendered HTML'); }
+}
+// A silent fallback hid a real problem once: every reply looked unrendered with no
+// signal why. Say it once per page (console only — the reader still gets plain
+// text, as designed) so the cause is discoverable instead of guessed at.
+let markdownWarned = false;
+function markdownFallback(why) {
+  if (markdownWarned || typeof console === 'undefined' || !console.warn) return;
+  markdownWarned = true;
+  console.warn('Markdown rendering fell back to plain text: ' + why);
 }
 const icons = {execute:'💻', remote:'🔐', read:'📖', write:'✍️', edit:'📝', websearch:'🔎', papersearch:'🧑‍🎓', mail:'✉️'};
 // A read call reports its line window on the path ("main.go 100:249") rather than
@@ -1462,9 +1505,27 @@ function readPayload(node, value) {
 function payload(node, value, limit = Infinity) {
   if (typeof value === 'string') { node.append(text('pre', value.slice(0, limit))); return; }
   if (!value || typeof value !== 'object') { if (value !== undefined) node.append(prose(String(value))); return; }
-  const known = ['path','host','cmd','source','query','sort','match','content','old_string','new_string','year_from','year_to','offset','limit','replace_all'];
+  // `dir` used to fall through to "Raw details", where a whole execute card showed a
+  // JSON block holding nothing but the working directory. It is a property of the
+  // command, so it rides directly above it as one muted line.
+  const known = ['dir','path','host','cmd','source','query','sort','match','content','old_string','new_string','year_from','year_to','offset','limit','replace_all'];
+  // An edit's two halves are one change, so they render as one diff: removed lines
+  // then added lines, the way a patch reads, instead of two stacked blocks with
+  // their own labels.
+  const pair = value.old_string !== undefined && value.new_string !== undefined;
   for (const key of known) {
     if (value[key] === undefined) continue;
+    if (pair && (key === 'old_string' || key === 'new_string')) {
+      if (key === 'old_string') {
+        const lines = String(value.old_string).split('\n').map(line => '-' + line);
+        lines.push(...String(value.new_string).split('\n').map(line => '+' + line));
+        node.append(diff(lines.join('\n').slice(0, limit)));
+      }
+      continue;
+    }
+    // The directory captions the command rather than being a field of its own: one
+    // muted line above the command block, with no label row of its own.
+    if (key === 'dir') { node.append(text('div', 'in ' + String(value[key]).slice(0, limit), 'tool-dir')); continue; }
     node.append(text('div', key === 'cmd' ? 'CMD' : key.replaceAll('_', ' '), 'field-label'));
     if (key === 'old_string' || key === 'new_string') node.append(diff(String(value[key]).slice(0, limit).split('\n').map(line => (key === 'old_string' ? '-' : '+') + line).join('\n')));
     else if (key === 'content') logDetails(node, 'Content', String(value[key]).slice(0, limit));
@@ -1490,18 +1551,112 @@ function commandList(command) {
   return pre;
 }
 function rawDetails(node, value, limit = Infinity) {
-  const details = text('details', ''); details.append(text('summary', 'Raw details'), text('pre', JSON.stringify(value, null, 2).slice(0, limit))); node.append(details);
+  const details = text('details', 'raw-details'); details.append(text('summary', 'Raw details'), text('pre', JSON.stringify(value, null, 2).slice(0, limit))); node.append(details);
+}
+
+// ── Tool results ────────────────────────────────────────────
+// The loop stores a tool result as a bracketed header plus the payload the model
+// reads ([exec result]: exit code 0, then the output). The card does not need the
+// header as text: it is a status chip, and the body is the card's one output
+// disclosure. Parsing it here keeps the wire format untouched.
+//
+// The status is deliberately terse — "exit 0", "12–40 / 213", "3 replacements" —
+// because it sits on the badge line and the body below it carries the detail.
+function toolObservation(content) {
+  const text = String(content || '');
+  const nl = text.indexOf('\n');
+  const head = (nl < 0 ? text : text.slice(0, nl)).trim();
+  const rest = nl < 0 ? '' : text.slice(nl + 1);
+  const ok = !/\[(tool error|exec error)\]|DECLINED|\bfailed\b/i.test(head + '\n' + rest.split('\n', 2).join('\n'));
+  // `execute` and `exec` are both in the wild: the tool's name and the name in its
+  // observation header drifted between builds, and an older transcript must still
+  // render as a card rather than fall back to raw text.
+  const m = /^\[(exec|execute|read|edit|write|remote|mail|tool|websearch|papersearch)(?: result| skipped|error)?\]\s*:?\s*(.*)$/i.exec(head);
+  if (!m) return {chip: '', body: text, ok: true};
+  const kind = m[1].toLowerCase();
+  const status = m[2].trim();
+  // Keys the tools write on their own lines, before the body proper.
+  const fields = {};
+  const body = [];
+  for (const line of rest.split('\n')) {
+    const kv = /^([A-Z][A-Z_ ]{2,}):\s*(.*)$/.exec(line);
+    if (kv && !Object.prototype.hasOwnProperty.call(fields, kv[1])) { fields[kv[1]] = kv[2]; continue; }
+    body.push(line);
+  }
+  const joined = body.join('\n');
+  let chip = status;
+  let good = ok;
+  if (kind === 'exec' || kind === 'execute' || kind === 'remote') {
+    const code = /exit code (-?\d+)/.exec(status);
+    if (/timed out/i.test(status)) { chip = 'timed out'; good = false; }
+    else if (/cancel|declined|skipped/i.test(status)) { chip = 'cancelled'; good = false; }
+    else if (code) { chip = code[1] === '0' ? 'exit 0' : 'exit ' + code[1]; good = code[1] === '0'; }
+    if (status && !code && !/timed out|cancel|declined|skipped/i.test(status)) { chip = status; good = false; }
+  } else if (kind === 'read') {
+    if (/DECLINED/i.test(rest)) { chip = 'skipped'; good = false; }
+    else if (/(empty file)/i.test(rest)) chip = 'empty file';
+    else if (fields.LINES) chip = fields.LINES.trim();
+  } else if (kind === 'edit') {
+    if (/DECLINED/i.test(rest)) { chip = 'skipped'; good = false; }
+    else if (fields.REPLACED) chip = fields.REPLACED;
+    if (fields.FIRST_CHANGED_LINE && fields.FIRST_CHANGED_LINE !== '0') chip += ' · line ' + fields.FIRST_CHANGED_LINE;
+  } else if (kind === 'write') {
+    if (/DECLINED/i.test(rest)) { chip = 'skipped'; good = false; }
+    else if (fields.CREATED) chip = 'new file · ' + fields.CREATED;
+  } else if (kind === 'tool') {
+    // "[tool error]\nTOOL: x\nERROR: y": the error line is the whole story.
+    chip = fields.ERROR ? 'error' : (head.replace(/^\[/, '').replace(/\].*/, '') || 'error');
+    good = false;
+  }
+  const cleaned = joined.replace(/^\n+/, '').replace(/\n+$/, '');
+  return {chip, body: cleaned, ok: good, fields};
+}
+
+// findToolStatus walks the card for its status chip. The chip lives in the
+// badge line, so it is a grandchild; the test double implements children but not
+// querySelector, and both paths are exercised by the harness.
+function findToolStatus(node) {
+  for (const child of node.children || []) {
+    if (typeof child.className === 'string' && child.className.split(/\s+/).includes('tool-status')) return child;
+    const found = findToolStatus(child);
+    if (found) return found;
+  }
+  return null;
+}
+
+// attachToolOutput renders one tool result on the card its call created: the
+// status becomes a chip beside the tool name and the body goes behind a single
+// "Output" disclosure. The stored result is the whole record, so a live stream
+// that produced the same bytes must not add a second one — callers check for an
+// existing Output before appending.
+function attachToolOutput(card, content, open = false) {
+  const obs = toolObservation(content);
+  const status = findToolStatus(card);
+  if (status && obs.chip) {
+    status.textContent = obs.chip;
+    status.className = obs.ok ? 'tool-status' : 'tool-status failed';
+    status.hidden = false;
+  }
+  if (!obs.body) return null;
+  return logDetails(card, 'Output', obs.body, open);
 }
 function response(node, data) {
   const tool = data.action === 'tool';
-  node.append(text('div', (tool ? (icons[data.toolname] || '📃') + ' ' + (data.toolname || 'Tool') : ({done:'✅ Complete',ask:'🙋 Question',terminate:'🤚 Stopped',inform:'Report',yield:'Yield'}[data.action] || data.action)), data.action === 'done' ? 'badge complete' : 'badge'));
+  const badge = text('div', (tool ? (icons[data.toolname] || '📃') + ' ' + (data.toolname || 'Tool') : ({done:'✅ Complete',ask:'🙋 Question',terminate:'🤚 Stopped',inform:'Report',yield:'Yield'}[data.action] || data.action)), data.action === 'done' ? 'badge complete' : 'badge');
+  // A tool's status chip sits on the badge line and is filled in when the result
+  // arrives: one small fact next to the name, instead of a heading inside the body.
+  if (tool) badge.append(text('span', '', 'tool-status'));
+  node.append(badge);
   if (data.reason) {
     // The reason is model prose like the payload, so it gets the same sanitized
     // Markdown rendering (and the same literal fallback) rather than plain text.
+    // A tool card shows it as a one-line aside under the badge — it explains the
+    // call, so it belongs with the call, not above a rule of its own.
     const reason = completeProse(data.reason); reason.className += ' reason-text';
-    node.append(text('div', 'Reason', 'field-label'), reason, text('hr', '', 'response-divider'));
+    if (tool) node.append(reason);
+    else node.append(text('div', 'Reason', 'field-label'), reason, text('hr', '', 'response-divider'));
   }
-  if (tool) { node.className += ' tool-card'; if (typeof data.payload === 'string') node.append(text('div', data.toolname === 'execute' ? 'CMD' : 'Query', 'field-label')); if (data.toolname === 'read' && data.payload && typeof data.payload === 'object' && !Array.isArray(data.payload)) readPayload(node, data.payload); else if (['execute','remote'].includes(data.toolname) && typeof data.payload === 'string') node.append(commandList(data.payload)); else payload(node, data.payload); }
+  if (tool) { node.className += ' tool-card'; if (data.toolname === 'read' && data.payload && typeof data.payload === 'object' && !Array.isArray(data.payload)) readPayload(node, data.payload); else if (['execute','remote'].includes(data.toolname) && typeof data.payload === 'string') node.append(commandList(data.payload)); else payload(node, data.payload); }
   // A tool payload is a command, so it is handled above; every other action's
   // payload is the model talking to the reader — an answer, a question, or a stop
   // notice — and gets the same sanitized Markdown renderer. Rendering only 'done'
@@ -1565,23 +1720,50 @@ function mailParts(content) {
   if (stamp) { when = stamp[1]; rest = rest.slice(stamp[0].length); }
   return {heading: head.slice(1, -1), when, body: rest};
 }
+// A compaction checkpoint is stored exactly as chat.SummaryMessage writes it: the
+// internal label "[conversation summary so far]" on its own line, then the model's
+// summary. The label belongs in the card heading, not in the text the reader reads
+// — it used to leak into the prose. A checkpoint from an older build keeps its
+// whole content.
+function summaryParts(content) {
+  const nl = content.indexOf('\n');
+  const head = (nl < 0 ? content : content.slice(0, nl)).trim();
+  if (head !== '[conversation summary so far]') return content;
+  return nl < 0 ? '' : content.slice(nl + 1);
+}
 function renderTurns(turns) {
   let toolCard = null;
   const cards = [];
   (turns || []).forEach((turn, i) => {
     if (turn.Kind === 'tool_result') {
-      if (!toolCard) { toolCard = text('article', '', 'turn assistant tool-card'); toolCard.append(text('div', '⚙ Tool result', 'badge')); stampTime(toolCard, turn.At); $('history').append(toolCard); }
-      cards.push(toolCard); logDetails(toolCard, 'Result', turn.Content); toolCard = null; return;
+      // Normally this result follows the call card that produced it. A result with
+      // no call in this window (an older turn, or a window that starts mid-pair)
+      // still gets a card, so nothing is silently dropped.
+      if (!toolCard) {
+        toolCard = text('article', '', 'turn assistant tool-card');
+        const head = text('div', '⚙ Tool result', 'badge');
+        head.append(text('span', '', 'tool-status'));
+        toolCard.append(head);
+        stampTime(toolCard, turn.At);
+        $('history').append(toolCard);
+      }
+      cards.push(toolCard);
+      attachToolOutput(toolCard, turn.Content);
+      toolCard = null;
+      return;
     }
-    const parsed = turn.Role === 'assistant' ? parsedResponse(turn.Content) : null;
+    const parsed = turn.Role === 'assistant' ? turnResponse(turn) : null;
     // Peer mail shares the user role but is not the reader's own voice, so it
-    // gets its own card and is excluded from the user-input navigation above.
+    // gets its own card and is excluded from the user-input navigation above. A
+    // summary checkpoint is not a reply either: it is the model's stand-in for
+    // the turns it replaced, so it gets its own heading and a dashed card.
     const mail = turn.Kind === 'mail';
     const letter = mail ? mailParts(turn.Content) : null;
-    const article = text('article', '', 'turn ' + (mail ? 'mail' : turn.Role === 'user' ? 'user' : 'assistant'));
+    const summary = turn.Kind === 'summary' ? summaryParts(turn.Content) : null;
+    const article = text('article', '', 'turn ' + (mail ? 'mail' : turn.Role === 'user' ? 'user' : 'assistant') + (summary !== null ? ' summary' : ''));
     if (parsed && (parsed.action === 'inform' || parsed.action === 'yield')) article.classList.toggle('action-' + parsed.action, true);
     if (!parsed || parsed.action !== 'tool') {
-      const heading = mail ? (letter ? '✉️ ' + letter.heading : '✉️ Mail') : turn.Role === 'user' ? 'You' : actionHeading(parsed && parsed.action);
+      const heading = mail ? (letter ? '✉️ ' + letter.heading : '✉️ Mail') : summary !== null ? '🗜️ Summary' : turn.Role === 'user' ? 'You' : actionHeading(parsed && parsed.action);
       article.append(text('div', heading, 'turn-heading'));
     }
     // Only a plain user instruction is a rewind point; ask-answers and tool
@@ -1610,7 +1792,8 @@ function renderTurns(turns) {
       // would repeat it; show it only when the turn predates the stamp line.
       if (letter.when) article.append(text('div', letter.when, 'mail-stamp'));
       article.append(prose(letter.body));
-    } else if (parsed) response(article, parsed); else article.append(prose(turn.Content));
+    } else if (summary !== null) article.append(completeProse(summary));
+    else if (parsed) response(article, parsed); else article.append(prose(turn.Content));
     if (!letter || !letter.when) stampTime(article, turn.At);
     $('history').append(article); cards.push(article); toolCard = parsed && parsed.action === 'tool' ? article : null;
   });
@@ -1651,7 +1834,7 @@ function paintConversation() {
   for (const step of liveSteps) {
     let match = -1;
     for (let i = Math.max(0, step.floor - historyOffset); i < durable.length; i++) {
-      const p = durable[i].Role === 'assistant' && parsedResponse(durable[i].Content);
+      const p = turnResponse(durable[i]);
       if (!p || p.action !== 'tool' || used.has(i) || p.toolname !== step.call.Name) continue;
       const value = typeof p.payload === 'string' ? p.payload : p.payload && (p.payload.cmd || p.payload.path);
       if (value && ![step.call.Detail, step.call.Target].includes(value)) continue;
@@ -1662,10 +1845,23 @@ function paintConversation() {
       card = cards[match];
     }
     if (card) {
+      // The stored result is the record: once it is in the history, the live step
+      // must not draw a second copy of the same bytes. Until then the card shows
+      // the one Output it is producing, and the status chip says which state it is
+      // in, so "Result" and "Execution log" never sit side by side saying the same
+      // thing.
       const represented = match >= 0 && durable[match + 1] && durable[match + 1].Kind === 'tool_result';
-      step.log = step.output ? logDetails(card, 'Execution log', step.output, !step.result) : null;
-      if (step.result && !represented) { card.append(text('div', step.result.Skipped ? 'Skipped' : step.result.OK ? '✅ Success' : '❌ Failed', 'badge')); logDetails(card, 'Result', [step.result.Message, step.result.Detail].filter(Boolean).join('\n')); }
-      else if (!represented) card.append(text('div', step.result ? 'Finished' : 'Executing…', 'progress-status'));
+      if (represented) { step.log = null; continue; }
+      const chip = findToolStatus(card);
+      if (chip) {
+        const failed = !!step.result && !step.result.OK && !step.result.Skipped;
+        chip.textContent = step.result ? (step.result.Skipped ? 'skipped' : step.result.OK ? 'ok' : 'failed') : 'running…';
+        chip.className = failed ? 'tool-status failed' : 'tool-status';
+        chip.hidden = false;
+      }
+      step.log = step.output ? logDetails(card, 'Output', step.output, !step.result) : null;
+      const body = step.result ? [step.result.Message, step.result.Detail].filter(Boolean).join('\n') : '';
+      if (body && !step.log) logDetails(card, 'Output', body);
     }
   }
   updateJumpButtons();
@@ -3329,10 +3525,25 @@ $('toggle-activity').onclick = () => {
   if (open) { $('app').classList.remove('sessions-open'); $('toggle-sessions').setAttribute('aria-expanded', 'false'); }
   activityScroll();
 };
+$('scrim').onclick = closeDrawers;
+$('composer-options').onclick = () => applyComposerCollapsed(!composerCollapsed());
+// Escape closes a drawer, the same way it closes a model suggestion list. The
+// scrim is the touch affordance; this is the keyboard one.
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && drawerOpen()) { closeDrawers(); event.preventDefault(); }
+  });
+}
+// Rotating a phone (or resizing a window across the breakpoint) has to re-apply the
+// layout: a desktop dock left visible in a phone-height viewport is the bug this
+// whole change is about. A listener is optional in the test double, so guard it.
+if (phoneQuery && typeof phoneQuery.addEventListener === 'function') {
+  phoneQuery.addEventListener('change', () => { applyLayoutDefaults(); if (!phoneLayout()) closeDrawers(); });
+}
 
 controls();
 applyTheme(initialTheme());
-applyConfigCollapsed(storedConfigCollapsed());
+applyLayoutDefaults();
 applySessionsCollapsed(storedSessionsCollapsed());
 applyServiceExpanded(storedServiceExpanded());
 applyActivityPane(storedActivityPane());
