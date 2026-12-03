@@ -1,0 +1,347 @@
+/* 80 service — the resident-service view and the manifest editor */
+/* ── Sidebar mode tabs and the create panel ───────────────── */
+.new-session {
+    width: 100%;
+}
+
+.session-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 2px;
+}
+
+.session-tabs button {
+    flex: 1;
+    padding: 5px 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: var(--soft);
+    color: var(--muted);
+    font-size: 12px;
+    font-style: normal;
+}
+
+.session-tabs button.selected {
+    background: var(--link-bg);
+    border-color: var(--link-border);
+    color: var(--link-ink);
+    font-weight: 650;
+}
+
+/* Only services carry a state in the list; chat rows stay name-only. The state
+   is the second line: a dot, a short word, and the next wake, so a long name can
+   use the full width instead of fighting the badge and the delete button. */
+.session-row .session-state {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 11px;
+    font-style: normal;
+}
+
+.session-row .session-state::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 5px;
+    border-radius: 50%;
+    background: var(--muted);
+    vertical-align: middle;
+}
+
+.session-row .session-state[data-state='busy']::before,
+.session-row .session-state[data-state='starting']::before {
+    background: var(--accent);
+}
+
+.session-row .session-state[data-state='parked']::before {
+    background: var(--red);
+}
+
+.session-row .session-state[data-state='stopped']::before {
+    opacity: 0.5;
+}
+
+.panel-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: #00000066;
+}
+
+.panel-overlay[hidden] {
+    display: none;
+}
+
+.panel-card {
+    width: min(760px, 100%);
+    max-height: 90vh;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: var(--shadow);
+}
+
+.panel-card header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.panel-card h2 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.create-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.create-form[hidden] {
+    display: none;
+}
+
+.create-form textarea {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.create-form .check {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+/* A quiet line under a field: explanation, not a label. */
+.field-hint {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.55;
+    color: var(--muted);
+}
+
+.field-hint code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.95em;
+}
+
+/* "optional" beside a label, so an empty control reads as a choice. */
+.optional {
+    font-weight: 400;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    opacity: 0.75;
+}
+
+.muted {
+    color: var(--muted);
+}
+
+/* The service manifest form. TOML stays the power-user view; the form is the
+   default because the manifest has few, stable fields. */
+.service-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.service-form textarea {
+    font-family: inherit;
+}
+
+.service-form > label,
+.manifest-grid label,
+.watcher-card label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.manifest-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.watcher-form-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 4px;
+}
+
+.watcher-form-head > span {
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--muted);
+}
+
+.watcher-form-head button,
+.watcher-remove {
+    padding: 3px 8px;
+    font-size: 12px;
+}
+
+.watcher-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.watcher-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 9px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--soft);
+}
+
+.watcher-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.watcher-card-head > span {
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.watcher-card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.watcher-card .wide {
+    grid-column: 1 / -1;
+}
+
+.watcher-card textarea {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+@media (max-width: 620px) {
+    .manifest-grid,
+    .watcher-card-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ── Service view above the conversation ──────────────────── */
+#service-panel {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 8px;
+    margin: 10px 14px 0;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+}
+
+#service-panel[hidden] {
+    display: none;
+}
+
+.service-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.service-collapse {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.service-collapse:hover {
+    color: var(--ink);
+    background: var(--soft);
+    border-radius: 6px;
+}
+
+#service-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 38vh;
+    overflow: auto;
+}
+
+#service-body[hidden] {
+    display: none;
+}
+
+.service-badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--soft);
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.service-badge[data-state='busy'] {
+    background: var(--complete-bg);
+    color: var(--complete-ink);
+}
+
+.service-badge[data-state='parked'] {
+    color: var(--red);
+}
+
+.service-next {
+    flex: 1 1 160px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.service-error {
+    margin: 0;
+    font-size: 13px;
+    white-space: pre-wrap;
+    color: var(--red);
+}
+
+#service-panel summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 12px;
+}

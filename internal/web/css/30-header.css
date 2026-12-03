@@ -1,0 +1,400 @@
+/* 30 header — the header, status line, and session settings */
+/* ── Session header: title, meta, model, run status ────────── */
+
+.session-title-row {
+    /* Both status readouts live in one capped box below. Their length must not
+       decide the layout: a long "Running execute · …" otherwise squeezes the
+       session name and the two readouts fight over the same space. Past the cap
+       they clip inside it. */
+    --status-width: clamp(16ch, 40%, 46ch);
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 6px 8px;
+    min-width: 0;
+    overflow: hidden;
+}
+
+/* The title stays on one ellipsized line so the header never changes height; the
+   sidebar carries the full name. */
+.session-title-row h2 {
+    /* The name hugs its text: growing it would push Rename away from the name it
+       belongs to. The slack collects in the status box's auto margin instead. */
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* "Session:" sits inline before the name; .field-label's top margin is for
+   stacked form labels, so it is removed here. */
+#session-label {
+    margin-top: 0;
+}
+
+/* Session settings: two rows of label / control / Apply, sized to their content
+   rather than stretched across the header. The short selects (Role, Reasoning)
+   share the left column and the longer text inputs (Working dir, Model) the
+   right, so each pair lines up; a third control per row can be added later by
+   leaving the last grid track in place. */
+.session-config {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 6px 0 2px;
+}
+
+/* The settings grid collapses to give the conversation its height back; the
+   toggle itself stays, so a collapsed block can always be reopened. */
+.config-toggle {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    background: none;
+    border-color: transparent;
+}
+
+.config-toggle:hover {
+    color: var(--ink);
+    background: var(--soft);
+    border-color: var(--border);
+}
+
+.config-caret {
+    display: inline-block;
+    transition: transform 0.15s;
+}
+
+.config-toggle[aria-expanded="false"] .config-caret {
+    transform: rotate(-90deg);
+}
+
+#config-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+/* #config-body sets display, which would otherwise beat the [hidden] rule. */
+#config-body[hidden] {
+    display: none;
+}
+
+/* Each row is its own grid so the two rows' columns line up only because the
+   forms in a column have equal widths. `max-content` keeps the block compact;
+   the empty third track reserves room for a future control. Collapses to one
+   column when the header gets narrow. */
+.config-row {
+    display: grid;
+    grid-template-columns: repeat(3, max-content);
+    gap: 4px 24px;
+    align-items: center;
+}
+
+@media (max-width: 1000px) {
+    .config-row {
+        grid-template-columns: max-content;
+    }
+}
+
+#role-form,
+#model-form,
+#working-dir-form,
+#reasoning-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+#role-form select,
+#reasoning-form select {
+    width: 9rem;
+    min-width: 0;
+}
+
+#working-dir-form input,
+#model-form .model-field {
+    width: 17rem;
+    min-width: 0;
+}
+
+#model-form input {
+    min-width: 0;
+}
+
+#model-form input,
+#model-form button,
+#role-form select,
+#role-form button,
+#working-dir-form input,
+#working-dir-form button,
+#reasoning-form select,
+#reasoning-form button {
+    padding: 4px 8px;
+    font-size: 12px;
+}
+
+#model-form label,
+#role-form label,
+#working-dir-form label,
+#reasoning-form label {
+    flex-shrink: 0;
+    width: 6.5rem;
+}
+
+/* The session Apply buttons are secondary to the primary actions (Send, Create). */
+#apply-role,
+#apply-model,
+#apply-working-dir,
+#apply-reasoning {
+    background: var(--soft);
+}
+
+/* Combobox: the input plus an always-visible suggestion dropdown. */
+.model-field {
+    position: relative;
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+#model-options {
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 0;
+    right: 0;
+    z-index: 5;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    max-height: 240px;
+    overflow: auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px #0003;
+}
+
+.model-option {
+    padding: 4px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.model-option:hover {
+    background: var(--soft);
+}
+
+#rename-session {
+    flex-shrink: 0;
+    padding: 2px 8px;
+    font-size: 11px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--soft);
+    color: var(--muted);
+}
+
+#rename-session:disabled {
+    opacity: 0.5;
+}
+
+/* The run status now rides in the title row (no separate status line): it takes
+   the leftover width, and its fixed height keeps the row from reflowing as the
+   text changes. */
+.status-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    /* Capped, not content-sized: the phase text and the run clock share this box,
+       it keeps its width however long they get, and clips what does not fit, so
+       nothing to its left is pushed or overlapped. The auto margin parks it against
+       the right edge, which keeps the name and its Rename button together. */
+    flex: 0 1 var(--status-width);
+    margin-left: auto;
+    gap: 4px 12px;
+    min-width: 0;
+    height: 26px;
+    overflow: hidden;
+}
+
+/* The run-status slot sits in the fixed-height status bar; its own height never
+   contributes to the bar's. */
+.run-progress-slot {
+    flex: 0 1 auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+#run-progress {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--accent);
+    font-size: 12px;
+    line-height: 22px;
+    min-width: 0;
+}
+
+#run-elapsed {
+    font-variant-numeric: tabular-nums;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Token usage sits with the session settings, not the title row, so a long run
+   status can never reflow the header. Two lines: this round, and the run total. */
+.config-tokens {
+    flex: 0 0 auto;
+    /* One row: the two figures are small and adjacent in meaning, so they share a
+       line and only wrap when the header runs out of width. */
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 14px;
+    margin: 2px 0 0;
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.config-tokens p {
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#theme-toggle {
+    padding: 2px 8px;
+    font-size: 13px;
+    line-height: 1.6;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--soft);
+    color: var(--muted);
+}
+
+.busy-indicator {
+    display: inline-block;
+    flex-shrink: 0;
+    line-height: 1;
+    transform-origin: center;
+    animation: busy-spin 2s ease-in-out infinite;
+}
+
+.tool-card .busy-indicator {
+    margin-right: 6px;
+    vertical-align: middle;
+}
+
+/* A tool's outcome rides on its badge line, next to the tool name: one small fact
+   ("exit 0", "12–40 / 213", "3 replacements", "running…") where the eye already
+   is, instead of a heading inside the card's body. */
+.tool-status {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--soft);
+    color: var(--muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.tool-status:empty {
+    display: none;
+}
+
+.tool-status.failed {
+    background: var(--diff-remove-bg);
+    color: var(--red);
+}
+
+/* A batch reply is one card with a block per call, in the order they ran. The
+   blocks are separated by a hairline rather than a gap so the card still reads as
+   one step, and each block carries its own status chip and Output. */
+.call-item + .call-item {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
+.call-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 650;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.call-head .call-status {
+    margin-left: 0;
+}
+
+/* The index says which call of the batch this block is, so a result run below
+   reads in the same order. */
+.call-index {
+    margin-left: auto;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+}
+
+/* A tool's reason explains the call, so it sits under the badge as a quiet aside
+   rather than in a labelled block with a rule of its own. */
+.tool-card .reason-text {
+    margin: 4px 0 0;
+    font-size: 13px;
+}
+
+.tool-card .reason-text p {
+    margin: 0;
+}
+
+/* The one disclosure a tool result adds. A tool card is a step, not a page: it
+   stays short and the output is one click away. */
+.tool-log {
+    margin-top: 8px;
+}
+
+.tool-log summary {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+/* "Raw details" is the escape hatch for a payload field the card does not label.
+   Kept quiet and last, so it never competes with the command itself. */
+.raw-details {
+    margin-top: 6px;
+}
+
+.raw-details summary {
+    font-size: 11px;
+}
+
+/* A command's working directory, as a caption above the command block: quieter than
+   the command, because the command is what the reader is looking for. */
+.tool-dir {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}

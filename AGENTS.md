@@ -50,7 +50,10 @@ Machine-specific gotchas that waste time if ignored:
 - **Browser JavaScript:** run the harness with `node internal/web/app_test.js` (Node
   is on PATH). `go test ./internal/web` also runs it via `TestPendingPromptUI`, so
   a JS regression fails the Go suite. The real-DOM sanitizer cases still need
-  `PAI_WEB_JSDOM=/path/to/jsdom`.
+  `PAI_WEB_JSDOM=/path/to/jsdom`. The UI is split into `internal/web/js/*.js` and
+  `internal/web/css/*.css`, sharing one global scope and loading in the order
+  `index.html` names them (the numeric prefix). A new module must be added to both
+  the directory and `index.html`; the harness asserts they agree, in prefix order.
 - **`timeout` is not on PATH on macOS** (use `gtimeout`, or a bounded tool
   timeout); its absence once silently made a command look like it succeeded.
 

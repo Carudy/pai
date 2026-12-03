@@ -3,7 +3,22 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync(__dirname + '/app.js', 'utf8').split("$('login-form').onsubmit")[0];
+
+// The UI is split into modules that share one global scope and load in the order
+// the page names them. The harness reads the same set in the same order, so it
+// exercises what a browser actually runs — and a module missing from index.html,
+// or listed out of prefix order, fails here instead of in a browser.
+const nameOrder = (a, b) => parseInt(a, 10) - parseInt(b, 10) || a.localeCompare(b);
+const jsFiles = fs.readdirSync(__dirname + '/js').filter(f => f.endsWith('.js')).sort(nameOrder);
+const pageScripts = [...fs.readFileSync(__dirname + '/index.html', 'utf8').matchAll(/<script src="\/js\/([^"]+)"/g)].map(m => m[1]);
+assert.deepEqual(pageScripts, jsFiles, 'index.html must load every js/ module, in prefix order');
+const cssFiles = fs.readdirSync(__dirname + '/css').filter(f => f.endsWith('.css')).sort(nameOrder);
+const pageStyles = [...fs.readFileSync(__dirname + '/index.html', 'utf8').matchAll(/<link rel="stylesheet" href="\/css\/([^"]+)"/g)].map(m => m[1]);
+assert.deepEqual(pageStyles, cssFiles, 'index.html must load every css/ module, in prefix order');
+const moduleSource = name => fs.readFileSync(__dirname + '/js/' + name, 'utf8');
+// The wiring module binds DOM events and belongs to a real page; the harness stops
+// where it always did, before the login handler wires up the network.
+const source = jsFiles.map(moduleSource).join('\n').split("$('login-form').onsubmit")[0];
 class Element {
   constructor(tag) {
     this.tag = tag; this.tagName = tag.toUpperCase(); this.children = []; this._text = ''; this.value = ''; this.dataset = {}; this.attributes = {};

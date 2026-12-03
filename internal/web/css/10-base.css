@@ -1,0 +1,278 @@
+/* 10 base — tokens, resets, typography, forms */
+/* PAI workspace styles.
+   One organized stylesheet per region. Base rules first, then the container
+   query and the responsive/dark media queries, so an override always reads
+   after what it overrides. */
+
+/* ── Tokens & base ─────────────────────────────────────────── */
+
+:root {
+    color-scheme: light;
+    font:
+        15px/1.6 system-ui,
+        -apple-system,
+        sans-serif;
+    --bg: #f5f6fa;
+    --panel: #fff;
+    --soft: #eef1f7;
+    --ink: #20283b;
+    --muted: #647087;
+    --border: #dce2ed;
+    --accent: #5266d9;
+    --green: #18794e;
+    --red: #c13e4c;
+    /* A reported status is good news, not an accent: a hint of green. */
+    --inform-bg: #edf6f0;
+    --shadow: 0 8px 30px #20283b08;
+    --link: #247b80;
+    --link-bg: #e2f2f1;
+    --link-ink: #145e63;
+    --link-border: #75b7b4;
+    --complete-bg: #def4e5;
+    --complete-ink: #18794e;
+    --code-bg: #f3f5fb;
+    --code-ink: #242a3a;
+    --code-border: #dce2ed;
+    --diff-add-bg: #26a26912;
+    --diff-remove-bg: #e34c6012;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+}
+
+[hidden] {
+    display: none !important;
+}
+
+h1,
+h2,
+h3,
+p {
+    margin: 0;
+}
+
+h1 {
+    font-size: 24px;
+    letter-spacing: -1px;
+}
+
+h2 {
+    font-size: 19px;
+    letter-spacing: -0.4px;
+}
+
+h3 {
+    font-size: 18px;
+}
+
+pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font:
+        12px/1.7 ui-monospace,
+        SFMono-Regular,
+        Menlo,
+        monospace;
+    background: var(--soft);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    margin: 6px 0;
+    max-height: 320px;
+    overflow: auto;
+}
+
+details {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 12px;
+}
+
+summary {
+    cursor: pointer;
+}
+
+/* ── Forms ─────────────────────────────────────────────────── */
+
+button,
+input,
+textarea,
+select {
+    font: inherit;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 12px;
+    color: inherit;
+}
+
+button {
+    background: var(--panel);
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+button:hover {
+    background: var(--soft);
+    border-color: var(--accent);
+}
+
+button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+}
+
+input,
+textarea,
+select {
+    width: 100%;
+    background: var(--panel);
+}
+
+/* A checkbox is not a text field. The rule above gives every control a full
+   width plus a padded border, which stretches a checkbox into a column and
+   squeezes its label into a ragged sliver; radios had to reset that locally.
+   Do it once, here, so a new form cannot reintroduce it. */
+input[type='checkbox'],
+input[type='radio'] {
+    flex: 0 0 auto;
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    accent-color: var(--accent);
+}
+
+textarea {
+    resize: vertical;
+    max-height: 160px;
+    min-height: 70px;
+}
+
+label {
+    display: block;
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--muted);
+}
+
+/* ── Layout ────────────────────────────────────────────────── */
+
+#app {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr) 300px;
+    grid-template-rows: minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+}
+
+#app > main,
+#app > aside {
+    overflow: hidden;
+    min-height: 0;
+    max-height: 100%;
+}
+
+main {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* The actions, title row and settings each own a grid cell rather than floating:
+   a float is out of flow, so a long status line would be laid out underneath the
+   buttons and run off the header. Column 1 is minmax(0, 1fr), which lets the
+   title row shrink so the status ellipsizes before it reaches them. */
+main > header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+}
+
+main > header h2 {
+    font-size: 20px;
+    font-weight: 750;
+}
+
+.header-actions {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    gap: 6px;
+}
+
+#toggle-sessions,
+#toggle-activity {
+    display: none;
+}
+
+/* The header actions are icon-first so a phone spends one short row on them. The
+   glyph is always present; the word is what the media query drops, and the title
+   attribute keeps it discoverable. */
+.header-actions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.action-icon {
+    font-size: 15px;
+    line-height: 1;
+}
+
+/* A drawer over the conversation gets a scrim to tap. It is inert on a wide
+   screen, where the same panels are columns and nothing is covered. */
+#scrim {
+    display: none;
+}
+
+#state {
+    color: var(--accent);
+    /* Status text changes on every phase tick; keep it on one ellipsized line so
+       the fixed-height status bar never reflows as the wording grows and shrinks.
+       The full text stays available via the title tooltip. */
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* One glyph per phase at the head of the status line. A fixed box keeps the text
+   from shifting as the glyphs differ in width, and the spin class is applied only
+   while the machine is the busy one. */
+.status-icon {
+    flex: 0 0 auto;
+    min-width: 1.3em;
+    text-align: center;
+    line-height: 1;
+}

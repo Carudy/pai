@@ -1,0 +1,593 @@
+/* 60 panels — overlays, animation, the container query, and the phone layout */
+/* ── Reasoning preview ─────────────────────────────────────── */
+
+#reasoning-preview {
+    position: absolute;
+    left: 83.333333%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1;
+    display: none;
+    flex-direction: column;
+    width: 280px;
+    max-width: calc(100% - 32px);
+    height: min(70%, 560px);
+    max-height: calc(100% - 32px);
+    min-height: 0;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+}
+
+#reasoning-preview h3 {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    cursor: grab;
+    user-select: none;
+}
+
+#reasoning-preview.dragging h3 {
+    cursor: grabbing;
+}
+
+#reasoning-text {
+    flex: 1;
+    min-height: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    color: var(--muted);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+/* ── Activity panel ────────────────────────────────────────── */
+
+#activity {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-left: 1px solid var(--border);
+    background: var(--panel);
+}
+
+#activity > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 20px 16px 12px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+/* The panel is two views of one session: what would be sent, and what happened.
+   The tabs mirror the sidebar's, so the same gesture reads the same way. */
+#activity-tabs {
+    flex: 1 1 auto;
+    margin: 0;
+}
+
+#context-pane {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 0 0;
+}
+
+#context-pane > p,
+#context-pane > .context-usage {
+    margin: 0 16px;
+}
+
+/* The figure stays put; the context feed scrolls under it. */
+#context-pane #events {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    padding: 0 16px 12px;
+}
+
+/* Logs is the browser counterpart of `pai serve --debug-log`: one timestamped
+   line per host fact, monospaced so the fields line up and stay copyable. */
+#log-pane {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 12px 16px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    line-height: 1.55;
+}
+
+#log-pane > p {
+    margin: 0;
+}
+
+.log-line {
+    padding: 1px 0;
+    color: var(--muted);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.log-line[data-kind='watcher'] {
+    color: var(--ink);
+}
+
+.log-line[data-kind='error'],
+.log-line[data-outcome='failed'],
+.log-line[data-outcome='denied'] {
+    color: var(--red);
+}
+
+.log-line[data-outcome='fired'] {
+    color: var(--accent);
+}
+
+#activity[data-pane='context'] #log-pane,
+#activity[data-pane='logs'] #context-pane {
+    display: none;
+}
+
+/* The panel owns the context figure. It is the projection of what the next
+   request would send, not the last request's prompt size: the projection is
+   recomputed from the stored turns, so it moves the moment a compaction or a card
+   edit lands, while a reported prompt size goes stale. */
+.context-usage {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.context-usage p {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The qualifiers sit under the figure, so the figure itself is not squeezed by them. */
+#context-detail {
+    font-size: 11px;
+    opacity: 0.8;
+}
+
+.compress-btn {
+    font-size: 11px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--soft);
+    color: var(--ink);
+}
+
+.compress-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* A switch rather than a button: the inspector is a mode, and the track shows
+   whether it is on. Colored with the accent, unlike the red "Trust all" switch. */
+#activity > header .switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    cursor: pointer;
+}
+
+#activity > header .switch-text {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+}
+
+#activity > header .switch input:checked + .switch-track {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+#activity > header .switch input:checked ~ .switch-text {
+    color: var(--accent);
+}
+
+/* A small "loading…" note with an inline spinner. */
+.loading {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+/* ── Context inspector ─────────────────────────────────────── */
+/* A read-only view of the exact message list a send would use. It overlays the
+   conversation but stays below #pending (z-index 2), so an approval card is
+   never hidden behind it. */
+#context-view {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: none;
+    flex-direction: column;
+    background: var(--bg);
+}
+
+#app.context-open #context-view {
+    display: flex;
+}
+
+/* The jump arrows ride over the conversation; the inspector replaces it. */
+#app.context-open #prev-input,
+#app.context-open #to-bottom {
+    display: none;
+}
+
+#context-view > header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 28px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+#context-view > header h2 {
+    margin: 0;
+    font-size: 15px;
+}
+
+#context-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#context-close {
+    flex-shrink: 0;
+    padding: 2px 8px;
+    font-size: 11px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--soft);
+    color: var(--muted);
+}
+
+#context-body {
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 16px 28px 32px;
+    min-height: 0;
+}
+
+#context-body .ctx-config {
+    margin: 0 0 12px;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+#context-body .ctx-card {
+    margin-bottom: 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel);
+    overflow: hidden;
+}
+
+/* A user instruction starts a turn; the accounting unit compaction works in. */
+#context-body .ctx-card.ctx-turn {
+    border-left: 3px solid var(--accent);
+}
+
+#context-body .ctx-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    font-size: 11px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+}
+
+#context-body .ctx-kind {
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+#context-body .ctx-seq,
+#context-body .ctx-size {
+    font-variant-numeric: tabular-nums;
+}
+
+#context-body .ctx-size {
+    margin-left: auto;
+}
+
+#context-body .ctx-badge {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--soft);
+}
+
+#context-body .ctx-badge.state-elided,
+#context-body .ctx-badge.state-trimmed,
+#context-body .ctx-badge.state-edited {
+    color: var(--accent);
+}
+
+#context-body .ctx-badge.state-dropped,
+#context-body .ctx-badge.state-summarized_away,
+#context-body .ctx-badge.state-capped {
+    opacity: 0.65;
+}
+
+#context-body .ctx-body {
+    padding: 8px 10px;
+    max-height: 320px;
+    overflow: auto;
+}
+
+#context-body .ctx-body pre,
+#context-body .ctx-body .prose {
+    margin: 0;
+    font-size: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#context-body .ctx-muted {
+    margin-bottom: 4px;
+    font-size: 11px;
+    opacity: 0.55;
+}
+
+#context-body .ctx-window {
+    display: flex;
+    flex-direction: column;
+}
+
+#context-body .ctx-earlier {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 8px;
+}
+
+#context-body .ctx-hint {
+    font-size: 11px;
+    color: var(--muted);
+    opacity: 0.7;
+}
+
+#context-body .ctx-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-top: 1px solid var(--border);
+}
+
+#context-body .ctx-note {
+    font-size: 11px;
+    opacity: 0.6;
+}
+
+#context-body .ctx-btn {
+    font: inherit;
+    font-size: 11px;
+    padding: 2px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--soft);
+    color: var(--ink);
+    cursor: pointer;
+}
+
+#context-body .ctx-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+#context-body .ctx-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+#context-body .ctx-btn.ctx-primary {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+#context-body .ctx-btn.ctx-danger {
+    border-color: var(--red);
+    color: var(--red);
+}
+
+#context-body .ctx-edit {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    font-size: 12px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--ink);
+    resize: vertical;
+}
+
+#context-body .ctx-system .ctx-body {
+    color: var(--muted);
+}
+
+#context-body details summary {
+    cursor: pointer;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+#events {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 16px;
+}
+
+.activity-card {
+    padding: 8px 10px;
+    border-radius: 8px;
+    margin-bottom: 6px;
+    font-size: 11px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.activity-card .card-heading {
+    font-size: 10px;
+    margin-bottom: 2px;
+}
+
+.activity-card pre {
+    max-height: 200px;
+    font-size: 11px;
+    padding: 8px;
+    margin: 4px 0 0;
+}
+
+.activity-card .prose {
+    max-height: 200px;
+    overflow: auto;
+}
+
+/* ── Overlays ──────────────────────────────────────────────── */
+
+/* One top-center stack shared by errors and notices: a transient message looks
+   and behaves the same wherever it originates, and each card self-dismisses
+   (see notify() in app.js). */
+#error {
+    position: fixed;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    /* Above the dialog overlay (50), so a failure from a dialog's action is not
+       dimmed behind it. */
+    z-index: 60;
+    max-width: 90vw;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+#error:empty {
+    display: none;
+}
+
+.toast {
+    max-width: 90vw;
+    background: var(--panel);
+    border: 1px solid var(--red);
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: var(--red);
+    box-shadow: var(--shadow);
+    animation: toast-in 0.18s ease-out;
+    cursor: pointer;
+}
+
+/* Rewind confirmation: a small centered card offering backup vs a plain
+   truncate (and cancel). */
+.rewind-confirm {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    max-width: min(420px, 90vw);
+    padding: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 12px 40px #0006;
+}
+
+.rewind-confirm p {
+    flex: 1 1 100%;
+}
+
+.rewind-confirm .rewind-note {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+#login {
+    max-width: 360px;
+    margin: 15vh auto;
+    padding: 24px;
+}
+
+#login input {
+    margin: 8px 0;
+}
+
+/* ── Animation ─────────────────────────────────────────────── */
+
+@keyframes busy-spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* ── Container query ───────────────────────────────────────── */
+
+/* Wide enough for side columns: the reading timeline keeps a stable width and
+   the overlays dock into the gutters instead of covering it. */
+@container (min-width: 960px) {
+    #pending {
+        left: 16.666667%;
+        width: clamp(220px, calc(33.333333cqw - 64px), 360px);
+    }
+    #reasoning-preview {
+        display: flex;
+        width: clamp(220px, calc(33.333333cqw - 64px), 280px);
+    }
+    #history {
+        width: clamp(620px, 78cqw, 1200px);
+    }
+}

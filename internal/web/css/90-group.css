@@ -1,0 +1,486 @@
+/* 90 group — the group inspector */
+/* ── Group inspector ────────────────────────────────────── */
+/* A read-only view of a group: it covers the conversation while open and
+   changes no URL state, so closing it returns to the selected session. */
+#group-panel {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 10px;
+    margin: 10px 14px 0;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    overflow: auto;
+}
+
+#group-panel[hidden] {
+    display: none;
+}
+
+#group-panel summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.group-name {
+    font-weight: 600;
+}
+
+.group-goal {
+    margin: 0;
+    color: var(--muted);
+}
+
+.group-goal[hidden] {
+    display: none;
+}
+
+.group-row-head,
+.group-member {
+    display: grid;
+    /* Every row is its own grid, so a content-sized (auto) track would be sized
+       per row and the columns would drift apart. Fixed tracks keep State and the
+       next wake on one vertical line whatever a role name is. */
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 11ch 16ch auto;
+    gap: 10px;
+    align-items: baseline;
+    padding: 5px 0;
+    border-top: 1px solid var(--border);
+}
+
+.group-member > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Two quiet row actions share the last cell: describe, then remove. */
+.group-member-actions {
+    display: flex;
+    gap: 2px;
+    justify-content: flex-end;
+    overflow: visible;
+}
+
+.group-member-edit {
+    border: 0;
+    background: none;
+    padding: 0 2px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.group-member-edit:hover {
+    color: var(--accent);
+}
+
+/* The in-group description is a note under the row, spanning its columns. */
+.group-member > .group-member-intro {
+    grid-column: 1 / -1;
+    padding: 0 0 2px 2px;
+    font-size: 11px;
+    color: var(--muted);
+    white-space: normal;
+}
+
+/* Start all / Stop all: a compact pair in the panel head, not a second toolbar. */
+.group-state {
+    padding: 3px 8px;
+    font-size: 12px;
+}
+
+/* Removing a member is a row action, not a headline: a quiet glyph that only
+   turns red on hover, and is inert for the lead (the store refuses it). */
+.group-member-remove {
+    border: 0;
+    background: none;
+    padding: 0 2px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.group-member-remove:hover:not(:disabled) {
+    color: var(--red);
+}
+
+.group-member-remove:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+/* The add control is a section affordance, not a headline: it sits at the right
+   end of the roster head, compact enough to ignore until it is needed. */
+.group-section-head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 0 4px;
+}
+
+.group-section-title {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.group-add {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.group-add select {
+    width: auto;
+    max-width: 22ch;
+    padding: 3px 8px;
+    font-size: 12px;
+}
+
+.group-add button {
+    padding: 3px 10px;
+    font-size: 12px;
+}
+
+/* A group timeline: one row per message or report, newest first. The box scrolls
+   on its own so a busy team cannot push the roster off the screen. */
+.group-activity {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.group-activity-more {
+    margin-top: 6px;
+    padding: 3px 10px;
+    font-size: 12px;
+}
+
+.group-activity-head,
+.group-activity-row {
+    display: grid;
+    grid-template-columns: 17ch 12ch minmax(10ch, 1fr) minmax(14ch, 2fr);
+    gap: 10px;
+    align-items: baseline;
+    padding: 4px 0;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.group-activity-head {
+    padding-top: 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.group-activity-row {
+    border-top: 1px solid var(--border);
+}
+
+.group-activity-head + .group-activity-row {
+    border-top: 0;
+}
+
+.group-activity-kind {
+    font-weight: 650;
+}
+
+.group-activity-kind[data-kind='mail'],
+.group-activity-kind[data-kind='broadcast'] {
+    color: var(--accent);
+}
+
+.group-activity-kind[data-kind='inform'],
+.group-activity-kind[data-kind='done'] {
+    color: var(--green);
+}
+
+.group-activity-route,
+.group-activity-detail {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* A member picker is a short scrollable list: a group is bounded, but the host's
+   service list is not, and the dialog should not grow with it. Each row is one
+   clickable band, so the checkbox column lines up whatever the names are. */
+.check-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 200px;
+    overflow-y: auto;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.check-list .check {
+    padding: 3px 4px;
+    border-radius: 6px;
+    font-weight: 500;
+    color: var(--ink);
+}
+
+.check-list .check:hover {
+    background: var(--soft);
+}
+
+.group-row-head,
+.task-head {
+    border-top: none;
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.group-member-name,
+.task-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.group-member-meta,
+.task-meta {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.task-head,
+.task-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 11ch 14ch 5ch;
+    gap: 10px;
+    align-items: baseline;
+    padding: 5px 0;
+    border-top: 1px solid var(--border);
+}
+
+.task-status {
+    justify-self: start;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--soft);
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.task-status[data-status="claimed"] {
+    background: var(--link-bg);
+    color: var(--link-ink);
+}
+
+.task-status[data-status="done"] {
+    background: var(--complete-bg);
+    color: var(--green);
+}
+
+.task-status[data-status="blocked"] {
+    color: var(--red);
+}
+
+.task-status[data-status="orphaned"] {
+    border: 1px dashed var(--border);
+}
+
+.task-status[data-status="cancelled"] {
+    text-decoration: line-through;
+}
+
+.service-watchers {
+    overflow-x: auto;
+}
+
+#edit-service textarea {
+    width: 100%;
+    min-height: 220px;
+    max-height: 60vh;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+}
+
+.edit-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+}
+
+.watcher-head,
+.watcher-row {
+    display: grid;
+    grid-template-columns: minmax(12ch, 1.2fr) minmax(11ch, 0.8fr) 19ch 19ch minmax(14ch, 1.4fr);
+    gap: 10px;
+    align-items: baseline;
+    min-width: 700px;
+    padding: 4px 0;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.watcher-head {
+    padding-top: 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.watcher-row {
+    border-top: 1px solid var(--border);
+}
+
+.watcher-head + .watcher-row {
+    border-top: 0;
+}
+
+.watcher-name {
+    font-weight: 650;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.watcher-meta,
+.watcher-times {
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.watcher-state {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.watcher-state.error {
+    color: var(--red);
+}
+
+.service-queue {
+    overflow-x: auto;
+}
+
+.queue-head,
+.queue-row {
+    display: grid;
+    grid-template-columns: 9ch 6ch minmax(12ch, 1.1fr) 10ch 19ch 6ch minmax(14ch, 2fr);
+    gap: 10px;
+    align-items: baseline;
+    min-width: 700px;
+    padding: 4px 0;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* The trace cell is a filter, so it reads as a chip rather than as a value. */
+.queue-trace {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.queue-trace[data-trace] {
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+}
+
+.queue-trace[data-trace]:hover {
+    color: var(--fg);
+}
+
+.queue-focus {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 2px 0 6px;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.queue-trace-label {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.queue-trace-clear {
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    color: var(--accent);
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+.queue-head {
+    padding-top: 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.queue-row {
+    border-top: 1px solid var(--border);
+}
+
+.queue-head + .queue-row {
+    border-top: 0;
+}
+
+.queue-class {
+    font-weight: 650;
+}
+
+.queue-class.error {
+    color: var(--red);
+}
+
+.queue-priority {
+    color: var(--muted);
+    font-weight: 650;
+}
+
+.queue-source,
+.queue-time {
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.queue-attempts {
+    color: var(--muted);
+    text-align: right;
+}
+
+.queue-detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#service-manifest-view {
+    max-height: 220px;
+    overflow: auto;
+    font-size: 11px;
+}

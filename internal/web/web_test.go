@@ -1022,7 +1022,7 @@ func TestCreateAPI(t *testing.T) {
 // bytes unchanged.
 func TestAssetsGzip(t *testing.T) {
 	h, _ := setup(t, "")
-	r := httptest.NewRequest(http.MethodGet, "/style.css", nil)
+	r := httptest.NewRequest(http.MethodGet, "/css/10-base.css", nil)
 	r.Header.Set("Accept-Encoding", "gzip")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
@@ -1041,7 +1041,7 @@ func TestAssetsGzip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
-	want, _ := assets.ReadFile("style.css")
+	want, _ := assets.ReadFile("css/10-base.css")
 	if string(got) != string(want) {
 		t.Error("decompressed body differs from the embedded asset")
 	}
@@ -1069,13 +1069,34 @@ func TestSessionsExposeDefaultCwd(t *testing.T) {
 	}
 }
 
+// allScripts concatenates every JavaScript module the page loads, in the order it
+// loads them. The UI is split by concern, so a check that used to read one app.js
+// has to read the set: the page is the source of truth for which files those are.
+func allScripts(t *testing.T, h http.Handler) string {
+	t.Helper()
+	page := request(h, "GET", "/", "", nil, "").Body.String()
+	var b strings.Builder
+	for _, m := range regexp.MustCompile(`<script src="(/js/[^"]+)"`).FindAllStringSubmatch(page, -1) {
+		resp := request(h, "GET", m[1], "", nil, "")
+		if resp.Code != http.StatusOK {
+			t.Fatalf("script %s: %d", m[1], resp.Code)
+		}
+		b.WriteString(resp.Body.String())
+		b.WriteString("\n")
+	}
+	if b.Len() == 0 {
+		t.Fatal("the page names no /js/ modules")
+	}
+	return b.String()
+}
+
 func TestPageLoadsSessionUIAssets(t *testing.T) {
 	h, _ := setup(t, "")
 	w := request(h, "GET", "/", "", nil, "")
 	if w.Code != http.StatusOK {
 		t.Fatal(w.Code)
 	}
-	for _, markup := range []string{`<script src="/app.js" defer></script>`, `id="sessions"`} {
+	for _, markup := range []string{`<script src="/js/10-state.js" defer></script>`, `id="sessions"`} {
 		if !strings.Contains(w.Body.String(), markup) {
 			t.Fatalf("page missing required markup %q", markup)
 		}
@@ -1089,7 +1110,7 @@ func TestPageLoadsSessionUIAssets(t *testing.T) {
 func TestHTMLJavaScriptIDContract(t *testing.T) {
 	h, _ := setup(t, "")
 	html := request(h, "GET", "/", "", nil, "").Body.String()
-	js := request(h, "GET", "/app.js", "", nil, "").Body.String()
+	js := allScripts(t, h)
 	ids := make(map[string]bool)
 	for _, match := range regexp.MustCompile(`id="([^"]+)"`).FindAllStringSubmatch(html, -1) {
 		if ids[match[1]] {
@@ -1116,7 +1137,7 @@ func TestHTMLJavaScriptIDContract(t *testing.T) {
 // method on it throws at load and wedges the UI, so guard against it in source.
 func TestAppDoesNotCallArrayMethodsOnChildren(t *testing.T) {
 	h, _ := setup(t, "")
-	js := request(h, "GET", "/app.js", "", nil, "").Body.String()
+	js := allScripts(t, h)
 	bad := regexp.MustCompile(`\.children(?:\s*\|\|\s*\[\]\))?\s*\.(filter|find|map|some|every|forEach)\s*\(`)
 	if m := bad.FindString(js); m != "" {
 		t.Fatalf("app.js calls an array method on element.children: %q", m)

@@ -1,0 +1,481 @@
+/* 40 conversation — the timeline, pending prompt, cards, and Markdown */
+/* ── Conversation ──────────────────────────────────────────── */
+
+.conversation-wrapper {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    container-type: inline-size;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+#conversation {
+    flex: 1 1 auto;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 24px 28px;
+    min-height: 0;
+    scrollbar-gutter: stable;
+    height: auto;
+}
+
+#history {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.empty {
+    text-align: center;
+    color: var(--muted);
+    padding: 12vh 16px;
+    font-size: 26px;
+}
+
+.empty p {
+    font-size: 14px;
+    margin-top: 8px;
+}
+
+#prev-input,
+#to-bottom {
+    position: absolute;
+    right: 16px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--muted);
+    box-shadow: var(--shadow);
+    font-size: 15px;
+    line-height: 1;
+}
+
+/* Previous up top, latest below it, so ↑/↓ read as one up/down pair. */
+#prev-input {
+    bottom: 56px;
+}
+
+#to-bottom {
+    bottom: 16px;
+}
+
+#prev-input:hover,
+#to-bottom:hover {
+    color: var(--accent);
+}
+
+.turn {
+    position: relative;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-radius: 14px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+    overflow-wrap: anywhere;
+    font-size: 16px;
+    line-height: 1.7;
+}
+
+.turn.user {
+    background: var(--soft);
+    box-shadow: none;
+}
+
+/* Peer mail is speech in the transcript, not the reader's instruction: a dashed
+   left rail and a quieter surface keep it from reading as "You". */
+.turn.mail {
+    background: var(--soft);
+    box-shadow: none;
+    border-left: 2px dashed var(--muted);
+}
+
+.turn.mail .turn-heading {
+    /* The header names who spoke (and where), so it is the card's most useful
+       line, not a label: keep it at heading weight and normal ink. */
+    color: var(--ink);
+}
+
+/* The arrival time under a mail header: metadata, so italic and quiet. */
+.mail-stamp {
+    margin: -6px 0 8px;
+    font-size: 11px;
+    font-style: italic;
+    color: var(--muted);
+}
+
+/* A service's inform report is the durable artifact of an activation: mark it
+   with a quiet green rail and a report glyph, not a full attention card. A
+   yield says "nothing to do", so it reads as a paused, dashed card. */
+.turn.assistant.action-inform {
+    background: var(--inform-bg);
+    border-left: 3px solid var(--green);
+}
+
+.turn.assistant.action-inform .turn-heading {
+    color: var(--green);
+}
+
+.turn.assistant.action-yield {
+    background: var(--panel);
+    border-style: dashed;
+    box-shadow: none;
+}
+
+.turn.assistant.action-yield .turn-heading {
+    color: var(--muted);
+}
+
+/* A summary checkpoint stands in for turns that are no longer replayed: it is the
+   model's own note, not an answer, so a dashed rail and muted heading keep it
+   distinct from a reply without implying a warning. */
+.turn.summary {
+    background: var(--panel);
+    border-style: dashed;
+    box-shadow: none;
+}
+
+.turn.summary .turn-heading {
+    color: var(--muted);
+}
+
+/* Rewind control on a user turn: quiet until the card is hovered or focused. */
+.rewind {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    padding: 2px 8px;
+    font-size: 11px;
+    line-height: 1.5;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--muted);
+    opacity: 0.5;
+    transition: opacity 0.15s ease;
+}
+
+.turn.user:hover .rewind,
+.rewind:hover,
+.rewind:focus-visible {
+    opacity: 1;
+}
+
+.turn-heading,
+.card-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    margin-bottom: 10px;
+    font-size: 14px;
+    font-weight: 750;
+}
+
+.turn-heading {
+    font-size: 15px;
+}
+
+.turn pre {
+    font-size: 13px;
+    line-height: 1.75;
+}
+
+/* A numbered command list reads as a command, not as raw output: the same accent
+   bar the confirmation card uses marks it. */
+.turn .command-detail {
+    border-left: 3px solid var(--accent);
+    padding: 10px 12px;
+}
+/* A turn's timestamp: a quiet footnote at the card's lower right. */
+.turn-time {
+    display: block;
+    margin-top: 10px;
+    text-align: right;
+    font-size: 11px;
+    color: var(--muted);
+    opacity: 0.85;
+}
+
+/* Essential toggle: a quiet pill at a turn's top-right, lit when marked. */
+.essential-toggle {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    padding: 2px 8px;
+    font-size: 11px;
+    line-height: 1.5;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--muted);
+    opacity: 0.5;
+    transition: opacity 0.15s ease;
+}
+
+.turn:hover .essential-toggle,
+.essential-toggle:hover,
+.essential-toggle:focus-visible {
+    opacity: 1;
+}
+
+.essential-toggle.on {
+    color: var(--accent);
+    border-color: var(--accent);
+    opacity: 1;
+}
+
+.essential-toggle:disabled {
+    opacity: 0.25;
+    cursor: default;
+}
+
+.ctx-essential.on {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+#ctx-prev,
+#ctx-bottom,
+#ctx-prev-essential,
+#ctx-next-essential {
+    padding: 2px 8px;
+    font-size: 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--muted);
+}
+
+/* An essential card is navigable: mark it in the margin. */
+.ctx-card.ctx-essential-card {
+    border-left: 3px solid var(--accent);
+}
+
+.badge {
+    border-radius: 6px;
+    background: var(--soft);
+    color: var(--accent);
+    padding: 2px 7px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+}
+
+.badge.complete {
+    display: inline-block;
+    background: var(--complete-bg);
+    color: var(--complete-ink);
+    font-weight: 800;
+    font-size: 13px;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.tool-card .badge {
+    display: inline-block;
+    font-size: 12px;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.prose {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.reason {
+    color: var(--muted);
+    font-size: 13px;
+    margin: 8px 0;
+}
+
+.field-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    margin-top: 12px;
+}
+
+/* Separates the model's stated reason from its actual output (payload). */
+.response-divider {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 12px 0;
+}
+
+/* The reason is context, not the answer: quieter than the main content. */
+.reason-text {
+    font-style: italic;
+    color: var(--muted);
+}
+
+.diff-line {
+    display: block;
+    min-height: 1.7em;
+}
+
+.diff-add {
+    color: var(--green);
+    background: var(--diff-add-bg);
+}
+
+.diff-remove {
+    color: var(--red);
+    background: var(--diff-remove-bg);
+}
+
+.tool-log pre {
+    max-height: 280px;
+    overflow: auto;
+}
+
+
+
+/* ── Markdown rendered replies ─────────────────────────────── */
+
+.markdown {
+    overflow-wrap: anywhere;
+}
+
+.markdown p,
+.markdown li,
+.markdown blockquote {
+    white-space: pre-wrap;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote {
+    margin: 10px 0;
+}
+
+.markdown ul,
+.markdown ol {
+    padding-left: 26px;
+}
+
+.markdown li {
+    margin: 4px 0;
+}
+
+.markdown li > ul,
+.markdown li > ol {
+    margin: 4px 0;
+}
+
+.markdown li > p {
+    margin: 4px 0;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+    margin: 14px 0 6px;
+    line-height: 1.3;
+}
+
+.markdown > :first-child {
+    margin-top: 0;
+}
+
+.markdown > :last-child {
+    margin-bottom: 0;
+}
+
+.markdown blockquote {
+    border-left: 3px solid var(--accent);
+    border-radius: 0 6px 6px 0;
+    background: var(--soft);
+    padding: 2px 12px;
+    color: var(--muted);
+}
+
+.markdown a {
+    color: var(--accent);
+}
+
+.markdown :not(pre) > code {
+    font:
+        0.9em ui-monospace,
+        SFMono-Regular,
+        Menlo,
+        monospace;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    border: 1px solid var(--code-border);
+    padding: 1px 4px;
+    border-radius: 4px;
+}
+
+/* A fenced block gets its own surface so code reads as code, not prose, and
+   scrolls instead of growing the card when a line is long. */
+.markdown pre {
+    white-space: pre;
+    overflow-wrap: normal;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    border: 1px solid var(--code-border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    overflow: auto;
+}
+
+/* Headings carry the accent so a long reply is scannable at a glance. */
+.markdown h1,
+.markdown h2 {
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+}
+
+.markdown table {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    overflow: auto;
+    border-collapse: collapse;
+    margin: 12px 0;
+    font-size: 13px;
+}
+
+.markdown th,
+.markdown td {
+    border: 1px solid var(--border);
+    padding: 7px 10px;
+    vertical-align: top;
+    min-width: 80px;
+}
+
+.markdown th {
+    background: var(--soft);
+    font-weight: 700;
+}
+
+.markdown tbody tr:nth-child(even) {
+    background: var(--soft);
+}
+
+.markdown hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 16px 0;
+}
+
+.markdown img {
+    max-width: 100%;
+    height: auto;
+}

@@ -457,6 +457,48 @@ remembers the choice per browser:
 - the timeline takes the full width instead of the wide layout's fixed reading
   column.
 
+### File layout
+
+The frontend is split by concern rather than shipped as one `app.js` and one
+`style.css`: editing one card or one panel should mean reading a few hundred
+lines, not the whole workspace. `index.html` names every module, and the numeric
+prefix is the load order — a browser loads `defer` scripts in document order, so
+the order is the contract.
+
+| File | Contents |
+|---|---|
+| `js/10-state.js` | the shared mutable state every module reads |
+| `js/20-model.js` | model and reasoning-effort controls |
+| `js/30-live.js` | run status, the streamed step list, response parsing |
+| `js/40-api.js` | the fetch wrapper, the idle timer, DOM helpers |
+| `js/50-theme.js` | theme, layout collapse, panel toggles |
+| `js/60-service.js` | the resident-service view |
+| `js/70-manifest.js` | the manifest editor (form ↔ TOML) |
+| `js/80-controls.js` | create panel, trust switches, composer |
+| `js/90-render.js` | turn cards: headings, prose, action badge |
+| `js/100-tools.js` | tool cards: payload renderers, observation chips |
+| `js/110-history.js` | history pagination and session metadata |
+| `js/120-snapshot.js` | the snapshot, prompts, the live event stream |
+| `js/130-context.js` | the context inspector |
+| `js/140-session.js` | session select/restore/rewind and sidebar actions |
+| `js/150-streams.js` | the activity feed and the diagnostics log |
+| `js/160-groups.js` | the group inspector |
+| `js/170-groupwrites.js` | group and board writes |
+| `js/180-wiring.js` | the one place DOM events are bound (loads last) |
+
+CSS follows the same scheme: `10-base` (tokens, forms), `20-sidebar`,
+`30-header`, `40-conversation` (timeline, pending prompt, Markdown),
+`50-composer` (composer, reasoning, activity, context inspector), `60-panels`
+(overlays, animation, the container query, the phone layout), `70-responsive`,
+`80-service`, `90-group`.
+
+There is no bundler and no module loader: the files share one global scope, which
+is why the order matters and why a new module is added to both the directory and
+`index.html`. `web.go` serves whatever is embedded (`//go:embed index.html
+js/*.js css/*.css vendor/*.js`) and refuses to start if a module is missing. The
+JavaScript harness asserts that `index.html` names exactly the files on disk, in
+prefix order, so a forgotten script fails the suite instead of a browser.
+
 The breakpoint is read in JS through `matchMedia('(max-width: 800px)')`, the same
 value the CSS uses, so the two cannot disagree. A resize or rotation re-runs
 `applyLayoutDefaults`; a stored choice always wins over the derived default, and
@@ -469,7 +511,7 @@ than treating transient SSE output as durable turns.
 
 A **tool card** is one step, so it stays short: a badge line naming the tool, the
 call itself (the numbered command, the path, or the labelled payload fields), and
-at most one disclosure. `app.js` parses the stored observation header
+at most one disclosure. `js/100-tools.js` parses the stored observation header
 (`[exec result]: exit code 0`, `[read result]` …) into a **status chip** on the
 badge line — `exit 1` (tinted red), `12–40 of 213`, `2 occurrences · line 7`,
 `new file · 3 lines`, `skipped`, `running…` — and the body becomes a single

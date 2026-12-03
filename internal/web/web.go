@@ -13,8 +13,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,12 +51,46 @@ type Options struct {
 	Identity string
 }
 
-//go:embed index.html style.css app.js vendor/*.js
+//go:embed index.html js/*.js css/*.css vendor/*.js
 var assets embed.FS
 
 // assetNames is the closed set of static files served, and doubles as the gzip
-// precompute list.
-var assetNames = []string{"index.html", "app.js", "style.css", "vendor/marked.min.js", "vendor/purify.min.js"}
+// precompute list. The browser UI is split by concern instead of shipped as one
+// app.js and one style.css: a reader (human or agent) editing one card or one
+// panel reads a few hundred lines, not the whole workspace. The files share one
+// global scope and load in the order index.html names them, so there is no build
+// step and no module loader; the numeric prefix is that order.
+var assetNames = staticAssets("index.html", "js", "css", "vendor/marked.min.js", "vendor/purify.min.js")
+
+// staticAssets lists the files to serve: each literal name, or every file in a
+// named directory. A read error panics at startup rather than serving a page with
+// a missing module, because a 404 on one script leaves the UI half-wired and
+// silent.
+func staticAssets(names ...string) []string {
+	var out []string
+	for _, name := range names {
+		// A literal file: the page itself, or a pinned vendor bundle. Everything
+		// else is a directory of modules to expand.
+		if name == "index.html" || strings.HasPrefix(name, "vendor/") {
+			out = append(out, name)
+			continue
+		}
+		entries, err := fs.ReadDir(assets, name)
+		if err != nil {
+			panic("web: embedded assets: " + err.Error())
+		}
+		first := len(out)
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				out = append(out, name+"/"+entry.Name())
+			}
+		}
+		// Sorted so gzip precompute and the listing are deterministic; the browser
+		// order comes from index.html, which is written from the same numeric prefix.
+		sort.Strings(out[first:])
+	}
+	return out
+}
 
 var assetSet = func() map[string]bool {
 	set := make(map[string]bool, len(assetNames))
@@ -159,10 +195,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 500, "asset unavailable")
 			return
 		}
-		switch name {
-		case "index.html":
+		switch {
+		case name == "index.html":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		case "app.js", "vendor/marked.min.js", "vendor/purify.min.js":
+		case strings.HasSuffix(name, ".js"):
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		default:
 			w.Header().Set("Content-Type", "text/css; charset=utf-8")

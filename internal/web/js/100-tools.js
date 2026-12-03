@@ -1,0 +1,369 @@
+// 100-tools — tool cards: the payload renderers and the observation chips
+// ── Tool results ────────────────────────────────────────────
+// The loop stores a tool result as a bracketed header plus the payload the model
+// reads ([exec result]: exit code 0, then the output). The card does not need the
+// header as text: it is a status chip, and the body is the card's one output
+// disclosure. Parsing it here keeps the wire format untouched.
+//
+// The status is deliberately terse — "exit 0", "12–40 / 213", "3 replacements" —
+// because it sits on the badge line and the body below it carries the detail.
+function toolObservation(content) {
+  const text = String(content || '');
+  const nl = text.indexOf('\n');
+  const head = (nl < 0 ? text : text.slice(0, nl)).trim();
+  const rest = nl < 0 ? '' : text.slice(nl + 1);
+  const ok = !/\[(tool error|exec error)\]|DECLINED|\bfailed\b/i.test(head + '\n' + rest.split('\n', 2).join('\n'));
+  // `execute` and `exec` are both in the wild: the tool's name and the name in its
+  // observation header drifted between builds, and an older transcript must still
+  // render as a card rather than fall back to raw text.
+  const m = /^\[(exec|execute|read|edit|write|remote|mail|tool|websearch|papersearch)(?: result| skipped|error)?\]\s*:?\s*(.*)$/i.exec(head);
+  if (!m) return {chip: '', body: text, ok: true};
+  const kind = m[1].toLowerCase();
+  const status = m[2].trim();
+  // Keys the tools write on their own lines, before the body proper.
+  const fields = {};
+  const body = [];
+  for (const line of rest.split('\n')) {
+    const kv = /^([A-Z][A-Z_ ]{2,}):\s*(.*)$/.exec(line);
+    if (kv && !Object.prototype.hasOwnProperty.call(fields, kv[1])) { fields[kv[1]] = kv[2]; continue; }
+    body.push(line);
+  }
+  const joined = body.join('\n');
+  let chip = status;
+  let good = ok;
+  if (kind === 'exec' || kind === 'execute' || kind === 'remote') {
+    const code = /exit code (-?\d+)/.exec(status);
+    if (/timed out/i.test(status)) { chip = 'timed out'; good = false; }
+    else if (/cancel|declined|skipped/i.test(status)) { chip = 'cancelled'; good = false; }
+    else if (code) { chip = code[1] === '0' ? 'exit 0' : 'exit ' + code[1]; good = code[1] === '0'; }
+    if (status && !code && !/timed out|cancel|declined|skipped/i.test(status)) { chip = status; good = false; }
+  } else if (kind === 'read') {
+    if (/DECLINED/i.test(rest)) { chip = 'skipped'; good = false; }
+    else if (/(empty file)/i.test(rest)) chip = 'empty file';
+    else if (fields.LINES) chip = fields.LINES.trim();
+  } else if (kind === 'edit') {
+    if (/DECLINED/i.test(rest)) { chip = 'skipped'; good = false; }
+    else if (fields.REPLACED) chip = fields.REPLACED;
+    if (fields.FIRST_CHANGED_LINE && fields.FIRST_CHANGED_LINE !== '0') chip += ' · line ' + fields.FIRST_CHANGED_LINE;
+  } else if (kind === 'write') {
+    if (/DECLINED/i.test(rest)) { chip = 'skipped'; good = false; }
+    else if (fields.CREATED) chip = 'new file · ' + fields.CREATED;
+  } else if (kind === 'tool') {
+    // "[tool error]\nTOOL: x\nERROR: y": the error line is the whole story.
+    chip = fields.ERROR ? 'error' : (head.replace(/^\[/, '').replace(/\].*/, '') || 'error');
+    good = false;
+  }
+  const cleaned = joined.replace(/^\n+/, '').replace(/\n+$/, '');
+  return {chip, body: cleaned, ok: good, fields};
+}
+
+// findToolStatus walks the card for its status chip. The chip lives in the
+// badge line, so it is a grandchild; the test double implements children but not
+// querySelector, and both paths are exercised by the harness.
+function findToolStatus(node) {
+  for (const child of node.children || []) {
+    if (typeof child.className === 'string' && child.className.split(/\s+/).includes('tool-status')) return child;
+    const found = findToolStatus(child);
+    if (found) return found;
+  }
+  return null;
+}
+
+// attachToolOutput renders one tool result on the card its call created: the
+// status becomes a chip beside the tool name and the body goes behind a single
+// "Output" disclosure. A batch card has one block per call, so item names the
+// block this result belongs to and the Output is appended there rather than at
+// the card's end.
+//
+// The stored result is the whole record, so a live stream that produced the same
+// bytes must not add a second one — callers check for an existing Output first.
+function attachToolOutput(card, content, open = false, item = null) {
+  const obs = toolObservation(content);
+  const host = item || card;
+  const status = findToolStatus(host);
+  if (status && obs.chip) {
+    status.textContent = obs.chip;
+    status.className = obs.ok ? 'tool-status' : 'tool-status failed';
+    status.hidden = false;
+  }
+  if (!obs.body) return null;
+  return logDetails(host, 'Output', obs.body, open);
+}
+// callBody renders one tool call's arguments: a read window on its path, a
+// numbered chained command, or the labelled payload. Shared by the single-call
+// card and every call of a batch, so both shapes look the same.
+function callBody(node, toolname, value) {
+  if (toolname === 'read' && value && typeof value === 'object' && !Array.isArray(value)) readPayload(node, value);
+  else if (['execute','remote'].includes(toolname) && typeof value === 'string') node.append(commandList(value));
+  else payload(node, value);
+}
+function response(node, data) {
+  const tool = data.action === 'tool';
+  const batch = tool && Array.isArray(data.calls) && data.calls.length > 0;
+  const badge = text('div', (tool ? (batch ? '⚙ ' + data.calls.length + ' calls' : (icons[data.toolname] || '📃') + ' ' + (data.toolname || 'Tool')) : ({done:'✅ Complete',ask:'🙋 Question',terminate:'🤚 Stopped',inform:'Report',yield:'Yield'}[data.action] || data.action)), data.action === 'done' ? 'badge complete' : 'badge');
+  // A tool's status chip sits on the badge line and is filled in when the result
+  // arrives: one small fact next to the name, instead of a heading inside the body.
+  if (tool && !batch) badge.append(text('span', '', 'tool-status'));
+  node.append(badge);
+  if (data.reason) {
+    // The reason is model prose like the payload, so it gets the same sanitized
+    // Markdown rendering (and the same literal fallback) rather than plain text.
+    // A tool card shows it as a one-line aside under the badge — it explains the
+    // call, so it belongs with the call, not above a rule of its own.
+    const reason = completeProse(data.reason); reason.className += ' reason-text';
+    if (tool) node.append(reason);
+    else node.append(text('div', 'Reason', 'field-label'), reason, text('hr', '', 'response-divider'));
+  }
+  if (batch) {
+    // One block per call, in the order they ran, so the result that follows can be
+    // read against the call it belongs to. The card is one step: a batch is one
+    // decision to act.
+    node.className += ' tool-card';
+    data.calls.forEach((call, i) => {
+      const item = text('div', '', 'call-item');
+      const head = text('div', (icons[call.toolname] || '📃') + ' ' + (call.toolname || 'Tool'), 'call-head');
+      head.append(text('span', '', 'tool-status call-status'));
+      head.append(text('span', String(i + 1) + '/' + data.calls.length, 'call-index'));
+      item.append(head);
+      if (call.reason) { const why = completeProse(call.reason); why.className += ' reason-text'; item.append(why); }
+      callBody(item, call.toolname, call.payload);
+      node.append(item);
+    });
+  } else if (tool) { node.className += ' tool-card'; callBody(node, data.toolname, data.payload); }
+  // A tool payload is a command, so it is handled above; every other action's
+  // payload is the model talking to the reader — an answer, a question, or a stop
+  // notice — and gets the same sanitized Markdown renderer. Rendering only 'done'
+  // this way left an `ask` reply showing its raw "###" and "**" syntax, since an
+  // ask is a recorded reply like any other, not a special short form.
+  else if (typeof data.payload === 'string') node.append(completeProse(data.payload));
+  else payload(node, data.payload);
+  const extra = Object.fromEntries(Object.entries(data).filter(([key]) => !['action','toolname','reason','payload'].includes(key)));
+  if (Object.keys(extra).length) rawDetails(node, extra);
+}
+
+// A turn's timestamp, shown as a compact local date/time on its card.
+function formatTime(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return '';
+  const pad = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+// Schedules are precise to the second: "next wake" is an operational deadline,
+// not a chat timestamp.
+function formatTimeExact(value) {
+  const base = formatTime(value);
+  if (!base) return '';
+  const d = new Date(value);
+  const pad = n => String(n).padStart(2, '0');
+  return base + ':' + pad(d.getSeconds());
+}
+// The sidebar is narrow: today only needs the clock, another day needs the date.
+function formatWakeShort(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return '';
+  const pad = n => String(n).padStart(2, '0');
+  const time = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  const today = new Date();
+  return d.toDateString() === today.toDateString() ? time : pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + time;
+}
+function stampTime(node, value) {
+  const label = formatTime(value);
+  if (label) node.append(text('time', label, 'turn-time'));
+}
+// A service report is a first-class card, not just another assistant turn; a
+// yield is the explicit "nothing to do" card. Chat keeps the neutral marker.
+function actionHeading(action) {
+  if (action === 'inform') return '📢 PAI';
+  if (action === 'yield') return '⏸️ PAI';
+  return '✦ PAI';
+}
+// A delivered message is stored as a bracketed header, an arrival time, then the
+// words (see role.mailTurn). The first two are metadata, so the card paints them
+// as a heading and a quiet stamp instead of leaving them inside the prose. A turn
+// from an older build has no timestamp line; it still parses, and shows as it did.
+function mailParts(content) {
+  const nl = content.indexOf('\n');
+  const head = (nl < 0 ? content : content.slice(0, nl)).trim();
+  if (!head.startsWith('[') || !head.endsWith(']')) return null;
+  let rest = nl < 0 ? '' : content.slice(nl + 1);
+  let when = '';
+  const stamp = rest.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\n?/);
+  if (stamp) { when = stamp[1]; rest = rest.slice(stamp[0].length); }
+  return {heading: head.slice(1, -1), when, body: rest};
+}
+// A compaction checkpoint is stored exactly as chat.SummaryMessage writes it: the
+// internal label "[conversation summary so far]" on its own line, then the model's
+// summary. The label belongs in the card heading, not in the text the reader reads
+// — it used to leak into the prose. A checkpoint from an older build keeps its
+// whole content.
+function summaryParts(content) {
+  const nl = content.indexOf('\n');
+  const head = (nl < 0 ? content : content.slice(0, nl)).trim();
+  if (head !== '[conversation summary so far]') return content;
+  return nl < 0 ? '' : content.slice(nl + 1);
+}
+function renderTurns(turns) {
+  // A tool reply can carry several calls, so results arrive as a run of turns
+  // after one card. queue holds the call blocks still waiting for theirs; a
+  // single call is a one-block queue, which keeps both shapes on one path.
+  let toolCard = null;
+  let queue = [];
+  const cards = [];
+  (turns || []).forEach((turn, i) => {
+    if (turn.Kind === 'tool_result') {
+      // Normally this result follows the call card that produced it. A result with
+      // no call in this window (an older turn, or a window that starts mid-pair)
+      // still gets a card, so nothing is silently dropped.
+      let target = null;
+      if (queue.length) { target = queue.shift(); toolCard = target.card; }
+      if (!toolCard) {
+        toolCard = text('article', '', 'turn assistant tool-card');
+        const head = text('div', '⚙ Tool result', 'badge');
+        head.append(text('span', '', 'tool-status'));
+        toolCard.append(head);
+        stampTime(toolCard, turn.At);
+        $('history').append(toolCard);
+      }
+      cards.push(toolCard);
+      attachToolOutput(toolCard, turn.Content, false, target && target.item);
+      if (!queue.length) toolCard = null;
+      return;
+    }
+    const parsed = turn.Role === 'assistant' ? turnResponse(turn) : null;
+    // Peer mail shares the user role but is not the reader's own voice, so it
+    // gets its own card and is excluded from the user-input navigation above. A
+    // summary checkpoint is not a reply either: it is the model's stand-in for
+    // the turns it replaced, so it gets its own heading and a dashed card.
+    const mail = turn.Kind === 'mail';
+    const letter = mail ? mailParts(turn.Content) : null;
+    const summary = turn.Kind === 'summary' ? summaryParts(turn.Content) : null;
+    const article = text('article', '', 'turn ' + (mail ? 'mail' : turn.Role === 'user' ? 'user' : 'assistant') + (summary !== null ? ' summary' : ''));
+    if (parsed && (parsed.action === 'inform' || parsed.action === 'yield')) article.classList.toggle('action-' + parsed.action, true);
+    if (!parsed || parsed.action !== 'tool') {
+      const heading = mail ? (letter ? '✉️ ' + letter.heading : '✉️ Mail') : summary !== null ? '🗜️ Summary' : turn.Role === 'user' ? 'You' : actionHeading(parsed && parsed.action);
+      article.append(text('div', heading, 'turn-heading'));
+    }
+    // Only a plain user instruction is a rewind point; ask-answers and tool
+    // results share the user role but are not instructions.
+    if (turn.Role === 'user' && turn.Kind === 'input') {
+      const button = text('button', '↩ from here', 'rewind');
+      button.type = 'button';
+      button.title = 'Rewind the conversation to before this instruction';
+      button.onclick = () => rewind(historyOffset + i, turn.Content);
+      article.append(button);
+    }
+    // Essential is a per-turn, revocable flag: an essential turn is never elided and
+    // the summarizer keeps its content. Only a stored turn has a Seq to key on, so a
+    // just-streamed card gets the control once it appears in history.
+    if (turn.Seq) {
+      const essential = text('button', turn.essential ? '★ Essential' : '☆ Essential', 'essential-toggle' + (turn.essential ? ' on' : ''));
+      essential.type = 'button';
+      essential.style.right = (turn.Role === 'user' && turn.Kind === 'input') ? '94px' : '10px';
+      essential.title = turn.essential ? 'Essential — never elided; the summary keeps it. Click to revoke.'
+        : 'Mark essential: never elided; the summary keeps its content';
+      essential.onclick = () => setEssential(turn.Seq, !turn.essential);
+      article.append(essential);
+    }
+    if (letter) {
+      // The header already names the sender and the moment, so the corner clock
+      // would repeat it; show it only when the turn predates the stamp line.
+      if (letter.when) article.append(text('div', letter.when, 'mail-stamp'));
+      article.append(prose(letter.body));
+    } else if (summary !== null) article.append(completeProse(summary));
+    else if (parsed) response(article, parsed); else article.append(prose(turn.Content));
+    if (!letter || !letter.when) stampTime(article, turn.At);
+    $('history').append(article); cards.push(article);
+    if (parsed && parsed.action === 'tool') {
+      const items = [...article.children].filter(n => typeof n.className === 'string' && n.className.split(/\s+/).includes('call-item'));
+      queue = items.length ? items.map(item => ({card: article, item})) : [{card: article, item: null}];
+      toolCard = article;
+    } else {
+      toolCard = null;
+      queue = [];
+    }
+  });
+  return cards;
+}
+// Marking a turn essential changes the projection, so the runtime retires and SSE
+// closes: refresh both views (the conversation's stars and the inspector) and
+// reconnect under a new generation, like a context override.
+async function setEssential(seq, on) {
+  if (!selected || sessionBusy || contextApplying) return;
+  const name = selected;
+  let version = generation;
+  contextApplying = true;
+  let ok = true;
+  try { await api('context', {name, seq, action: on ? 'essential' : 'unessential', content: ''}); }
+  catch (e) { ok = false; if (name === selected && version === generation) error(e); }
+  contextApplying = false;
+  if (!ok || name !== selected || version !== generation) return;
+  disconnect(); version = ++generation;
+  toast(on ? 'Marked essential.' : 'Essential revoked.');
+  try { await refreshHistory(); await loadContext(); } catch (e) { error(e); }
+  if (version !== generation) return;
+  await loadSnapshot(); if (version === generation) connect();
+}
+// A running command reports its output as many small chunks. Repainting the
+// conversation for each one would rebuild up to 200 cards and fetch history again,
+// so write into the log node the last paint left instead — the way the activity
+// panel streams — and only fall back to a refresh when that node is gone (a chunk
+// arriving before the first paint, or after the step's card was rebuilt).
+function streamStepOutput(step) {
+  if (!step.log || step.log.isConnected === false) { scheduleHistory(); return; }
+  step.log.textContent = step.output;
+  step.log.scrollTop = step.log.scrollHeight;
+}
+function paintConversation() {
+  $('history').replaceChildren(); const cards = renderTurns(durable);
+  const used = new Set();
+  // A call block within a batch card, matched by name and argument. The live feed
+  // addresses a call by name, so a batch needs the same lookup a single card gets.
+  const callItem = (card, index) => {
+    const items = [...(card.children || [])].filter(n => typeof n.className === 'string' && n.className.split(/\s+/).includes('call-item'));
+    return items[index] || null;
+  };
+  for (const step of liveSteps) {
+    let match = -1, index = -1;
+    for (let i = Math.max(0, step.floor - historyOffset); i < durable.length; i++) {
+      const p = turnResponse(durable[i]);
+      if (!p || p.action !== 'tool' || used.has(i)) continue;
+      const calls = p.calls || [{toolname: p.toolname, payload: p.payload}];
+      const at = calls.findIndex(call => {
+        if (call.toolname !== step.call.Name) return false;
+        const value = typeof call.payload === 'string' ? call.payload : call.payload && (call.payload.cmd || call.payload.path);
+        return !value || [step.call.Detail, step.call.Target].includes(value);
+      });
+      if (at < 0) continue;
+      match = i; index = at; used.add(i); break;
+    }
+    let card, host;
+    if (match >= 0) {
+      card = cards[match];
+      host = callItem(card, index) || card;
+    }
+    if (card) {
+      // The stored result is the record: once it is in the history, the live step
+      // must not draw a second copy of the same bytes. Until then the block shows
+      // the one Output it is producing, and the status chip says which state it is
+      // in, so "Result" and "Execution log" never sit side by side saying the same
+      // thing.
+      const next = durable[match + index + 1];
+      const represented = !!next && next.Kind === 'tool_result';
+      if (represented) { step.log = null; continue; }
+      const chip = findToolStatus(host);
+      if (chip) {
+        const failed = !!step.result && !step.result.OK && !step.result.Skipped;
+        chip.textContent = step.result ? (step.result.Skipped ? 'skipped' : step.result.OK ? 'ok' : 'failed') : 'running…';
+        chip.className = failed ? 'tool-status failed' : 'tool-status';
+        chip.hidden = false;
+      }
+      step.log = step.output ? logDetails(host, 'Output', step.output, !step.result) : null;
+      const body = step.result ? [step.result.Message, step.result.Detail].filter(Boolean).join('\n') : '';
+      if (body && !step.log) logDetails(host, 'Output', body);
+    }
+  }
+  updateJumpButtons();
+  return cards;
+}

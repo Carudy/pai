@@ -1,0 +1,257 @@
+/* 70 responsive — the small-screen rules */
+/* ── Responsive ────────────────────────────────────────────── */
+
+@media (max-width: 1150px) {
+    /* At this width the side panels become drawers over the conversation. The
+       header stays above them (a higher z-index) so the button that opened a
+       drawer can close it; --drawer-top is the room it occupies, and the phone
+       block raises it for its own taller header. */
+    :root {
+        --drawer-top: 76px;
+    }
+    #app {
+        grid-template-columns: 220px minmax(0, 1fr);
+    }
+    #toggle-activity {
+        display: block;
+    }
+    #activity {
+        display: none;
+        position: fixed;
+        inset: 0 0 0 auto;
+        width: min(340px, 90vw);
+        z-index: 4;
+        box-shadow: -10px 0 40px #0004;
+        padding-top: var(--drawer-top);
+        max-height: 100dvh;
+        overflow-y: auto;
+    }
+    #app.activity-open #activity {
+        display: flex;
+    }
+    #scrim {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 3;
+        background: #0006;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.15s;
+    }
+    /* The scrim only exists under an open drawer: a dimmed conversation with no
+       panel over it would read as a modal state that is not there. */
+    #app.sessions-open #scrim,
+    #app.activity-open #scrim {
+        opacity: 1;
+        pointer-events: auto;
+    }
+    .header-actions {
+        position: relative;
+        z-index: 5;
+    }
+}
+
+/* ── Phone ────────────────────────────────────────────────────
+   One column, two drawers, and as little standing chrome as possible: the header
+   is a single row of icon buttons, the settings grid and the composer's optional
+   controls fold away, and the timeline takes the full width instead of the wide
+   screen's fixed reading column. */
+@media (max-width: 800px) {
+    :root {
+        --drawer-top: 112px;
+    }
+    #app {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    #toggle-sessions {
+        display: block;
+    }
+    #sidebar {
+        display: none;
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: min(260px, 86vw);
+        z-index: 4;
+        box-shadow: 10px 0 40px #0004;
+        /* The drawer starts under the header rather than off the top edge, so the
+           buttons that opened it stay visible and can close it. */
+        padding: var(--drawer-top) 16px 22px;
+    }
+    #app.sessions-open #sidebar {
+        display: flex;
+    }
+    main > header {
+        /* One column on a narrow screen: the actions sit above the title row, as
+           they did when they were floated. Padding is tighter than the tablet
+           rule above because every row here costs conversation height. */
+        grid-template-columns: minmax(0, 1fr);
+        padding: 10px 12px;
+        gap: 4px;
+    }
+    /* Header: one line of icon buttons above the title, instead of the three
+       stacked rows the default layout's padding leaves room for. The word is
+       dropped by CSS and kept in the title attribute for discovery. */
+    .header-actions {
+        grid-column: 1;
+        grid-row: 1;
+        margin-bottom: 4px;
+        position: relative;
+        z-index: 5;
+    }
+    .header-actions button {
+        padding: 4px 8px;
+        font-size: 12px;
+    }
+    .action-text {
+        display: none;
+    }
+    .action-icon {
+        font-size: 16px;
+    }
+    main > header h2 {
+        font-size: 17px;
+    }
+    .session-title-row {
+        grid-row: 2;
+    }
+    .session-config {
+        grid-row: 3;
+    }
+    #conversation {
+        padding: 12px;
+    }
+    /* Composer: one column, with the occasional controls folded by app.js. */
+    .composer-row {
+        flex-direction: column;
+    }
+    .composer-trust {
+        flex-basis: auto;
+    }
+    .actions {
+        grid-template-columns: 1fr 1fr;
+    }
+    .actions button {
+        width: auto;
+    }
+    /* The dock is the tallest thing on the page and the least often used in full.
+       It ships with a one-line summary of its own: the textarea, then a row that
+       reveals the trust switches and the occasional replies. */
+    .composer-dock {
+        padding: 8px 12px 10px;
+        max-height: 45dvh;
+    }
+    #composer label {
+        font-size: 13px;
+        margin-bottom: 2px;
+    }
+    #composer textarea {
+        min-height: 44px;
+    }
+    .composer-options {
+        display: inline-flex;
+    }
+    .composer-options[aria-expanded='true'] .config-caret {
+        transform: none;
+    }
+    .composer-options[aria-expanded='false'] .config-caret {
+        transform: rotate(-90deg);
+    }
+    .composer-trust {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    /* The reasoning preview only becomes visible in the wide container query, so on
+       a phone the model's thinking was collected and then never shown. Here it is a
+       bottom sheet: full width, above the composer, and pinned — the wide-screen
+       float and drag offset would otherwise be able to put it offscreen. */
+    #reasoning-preview {
+        display: flex;
+        position: fixed;
+        left: 12px !important;
+        right: 12px;
+        top: auto !important;
+        bottom: 12px;
+        transform: none !important;
+        width: auto;
+        max-width: none;
+        height: auto;
+        max-height: 42dvh;
+        z-index: 6;
+    }
+    .turn {
+        padding: 12px;
+        font-size: 15px;
+    }
+    /* Reading width: the fixed 78cqw column and the 78% side column are a wide
+       screen layout; on a phone the timeline takes the whole width. */
+    #history,
+    #pending {
+        width: 100%;
+        max-width: 100%;
+    }
+    #pending {
+        left: 0;
+        transform: translateY(-50%);
+    }
+    .session-title-row h2 {
+        font-size: 16px;
+    }
+    .status-row {
+        flex-wrap: wrap;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+    .busy-indicator {
+        animation: none;
+    }
+    .toast {
+        animation: none;
+    }
+}
+
+/* Dark theme. The switch sets data-theme on <html>; light is the default,
+   so an absent attribute means light. */
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    /* A middle path between a near-black page and GitHub's "dimmed" slate: the
+       surfaces are lifted enough to stop glaring but still read black, and the ink
+       is a grey rather than white. Pure #000/#fff pairs land near 21:1, and the
+       glare of near-white bold text is what tires the eye; this sits at ~9.8:1,
+       between VS Code Dark+ (11.3) and code's dimmed theme (7.6). */
+    --bg: #181b20;
+    --panel: #1f2228;
+    --soft: #272b32;
+    --ink: #bfc3cb;
+    --muted: #9298a2;
+    --border: #333842;
+    --accent: #9aa7ff;
+    --green: #7bdcaa;
+    --red: #ff97a3;
+    --inform-bg: #1c2b24;
+    --link: #8cd4d2;
+    --link-bg: #1d3033;
+    --link-ink: #b2e9e4;
+    --link-border: #4d8a88;
+    --complete-bg: #1b3527;
+    --complete-ink: #8ee0ae;
+    /* Code sits a touch below the body ink, so a block is never the brightest
+       thing on the card. The diff tints run stronger than light mode's: a 7%
+       wash over a dark surface is nearly invisible. */
+    --code-bg: #1a1d22;
+    --code-ink: #b9bdc5;
+    --code-border: #333842;
+    --diff-add-bg: #26a26926;
+    --diff-remove-bg: #e34c6026;
+}
+
+/* On a light accent, accent-button text must be dark. */
+:root[data-theme="dark"] .primary {
+    color: #0b0b0d;
+}
