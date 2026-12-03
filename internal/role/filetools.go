@@ -330,6 +330,19 @@ func runBatchEdit(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reas
 	}
 	var plans []planned
 	seen := make(map[string]bool, len(files))
+	// The bounds are payload bounds, so they are checked before a single file is
+	// read: a refusal discovered after planning file one would report a misleading
+	// cause and do needless work.
+	totalEdits := 0
+	for i, file := range files {
+		if strings.TrimSpace(file.Path) == "" {
+			return "", fmt.Errorf("edit files[%d] needs a non-empty path", i)
+		}
+		totalEdits += len(file.Edits)
+	}
+	if totalEdits > batchEditMaxEdits {
+		return "", fmt.Errorf("edit files carries %d edits in total; at most %d per call", totalEdits, batchEditMaxEdits)
+	}
 	total := 0
 	for i, file := range files {
 		if strings.TrimSpace(file.Path) == "" {

@@ -487,3 +487,44 @@ func TestCommonDir(t *testing.T) {
 		}
 	}
 }
+
+// The declared bounds are enforced, not decorative: a batch over either limit is
+// refused before any file is planned.
+func TestRunBatchEditEnforcesTheLimits(t *testing.T) {
+	rt := testEditRuntime(true)
+	// Too many files.
+	many := make([]map[string]any, batchEditMaxFiles+1)
+	for i := range many {
+		many[i] = map[string]any{"path": "/nope/" + string(rune('a'+i)), "edits": []fileEdit{{OldString: "a", NewString: "b"}}}
+	}
+	raw, _ := json.Marshal(map[string]any{"files": many})
+	if _, err := runEdit(context.Background(), &config.UserConfig{}, rt, "r", raw); err == nil || !strings.Contains(err.Error(), "1–10") {
+		t.Fatalf("too many files = %v", err)
+	}
+	// Too many edits in total, spread over two files that would each be legal. The
+	// total is counted before any snapshot is read, so real files are not needed to
+	// prove the refusal happens first.
+	dir := t.TempDir()
+	paths := []string{filepath.Join(dir, "a.txt"), filepath.Join(dir, "b.txt")}
+	for _, p := range paths {
+		if err := os.WriteFile(p, []byte("a\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	perFile := batchEditMaxEdits/2 + 1
+	edits := make([]fileEdit, perFile)
+	for i := range edits {
+		edits[i] = fileEdit{OldString: "a", NewString: "b"}
+	}
+	raw, _ = json.Marshal(map[string]any{"files": []map[string]any{
+		{"path": paths[0], "edits": edits},
+		{"path": paths[1], "edits": edits},
+	}})
+	if _, err := runEdit(context.Background(), &config.UserConfig{}, rt, "r", raw); err == nil || !strings.Contains(err.Error(), "in total") {
+		t.Fatalf("a batch over the total edit limit = %v", err)
+	}
+	// Nothing was written while discovering the refusal.
+	if got, _ := os.ReadFile(paths[0]); string(got) != "a\n" {
+		t.Errorf("the first file changed before the limit was checked: %q", got)
+	}
+}
