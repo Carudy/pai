@@ -131,6 +131,22 @@ func (c ContextConfig) ElideLimit() int {
 	}
 }
 
+// DefaultMaxToolCalls is how many tool calls one reply may carry when
+// tool.max_tool_calls is unset. Four is a judgement call: it saves the reply round
+// trips that actually recur (a few independent reads, or the same edit in a few
+// files) while keeping one approval and one transcript entry reviewable. The
+// calls run in order, not concurrently, so this is a bound on how much a single
+// reply can set in motion, not a parallelism setting.
+const DefaultMaxToolCalls = 4
+
+// MaxToolCallsFor reports the effective batch limit.
+func (c *UserConfig) MaxToolCallsFor() int {
+	if c != nil && c.MaxToolCalls > 0 {
+		return c.MaxToolCalls
+	}
+	return DefaultMaxToolCalls
+}
+
 // DefaultKeepTokensFraction is the share of the summarization budget kept verbatim:
 // a quarter of it, so a compaction at 32k tokens still holds about 8k of recent work
 // instead of folding everything down to KeepTurns turns.
@@ -208,6 +224,11 @@ type tomlConfig struct {
 		// timeout: with working cancellation, Ctrl+C is the control, and legitimate
 		// long builds should not be cut off.
 		CmdTimeoutSeconds int `toml:"cmd_timeout_seconds"`
+		// MaxToolCalls bounds how many tool calls one reply may carry. A batch
+		// saves a model round trip per extra call, but the calls run in order and
+		// the whole batch is approved together, so the limit keeps a single reply
+		// from becoming an unattended script. Zero derives the default.
+		MaxToolCalls int `toml:"max_tool_calls"`
 	} `toml:"tool"`
 	Session struct {
 		Persist  bool `toml:"persist"`
@@ -284,6 +305,10 @@ type UserConfig struct {
 	// CmdTimeout bounds a single local command. Zero disables it (the default):
 	// cancellation via Ctrl+C is the control, so long builds are not cut off.
 	CmdTimeout time.Duration
+
+	// MaxToolCalls bounds how many tool calls one reply may carry; 0 means
+	// DefaultMaxToolCalls. See the Tool section for why there is a limit at all.
+	MaxToolCalls int
 
 	// RoleExtra is user-supplied text appended to the selected role's intro,
 	// loaded from ~/.config/pai/role-extra.toml. There is no replace mode: a
@@ -452,6 +477,9 @@ func (cfg *UserConfig) fromTOML(raw *tomlConfig) {
 	cfg.RemoteShell = raw.Tool.RemoteShell
 	if raw.Tool.CmdTimeoutSeconds > 0 {
 		cfg.CmdTimeout = time.Duration(raw.Tool.CmdTimeoutSeconds) * time.Second
+	}
+	if raw.Tool.MaxToolCalls > 0 {
+		cfg.MaxToolCalls = raw.Tool.MaxToolCalls
 	}
 	cfg.SessionPersist = raw.Session.Persist
 	cfg.SessionMaxTurns = raw.Session.MaxTurns

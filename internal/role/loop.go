@@ -522,18 +522,29 @@ func step(
 		return stepResult{outcome: outcomeYield, status: clampStatus(resp.GetPayload()), action: string(resp.Action), history: history}, nil
 
 	case chat.ActionTool:
-		rt.Logger.Debugf("toolname: %s\n", resp.ToolName)
-
-		observation, err := invokeTool(ctx, cfg, rt, rp, resp.ToolName, resp.Payload, resp.Reason)
-		if err != nil {
-			return stepResult{outcome: outcomeTerminate}, err
+		// A reply may carry several calls. They run in order, each as its own
+		// observation: a batch is one decision to act, not one fused result, so a
+		// later call can still see what an earlier one printed and the transcript
+		// keeps the same per-call shape a single call produces. The first error ends
+		// the batch, because the remaining calls were planned against a world the
+		// failed one was meant to change.
+		calls := resp.ToolCalls()
+		for i, call := range calls {
+			rt.Logger.Debugf("toolname: %s (%d/%d)\n", call.ToolName, i+1, len(calls))
+			observation, err := invokeTool(ctx, cfg, rt, rp, call.ToolName, call.Payload, call.Reason)
+			if err != nil {
+				return stepResult{outcome: outcomeTerminate}, err
+			}
+			if len(calls) > 1 {
+				observation = fmt.Sprintf("[batch %d/%d]\n%s", i+1, len(calls), observation)
+			}
+			rt.record(core.Turn{Role: "user", Kind: core.KindToolResult, Content: observation})
+			history = append(history, provider.Message{
+				Role:    provider.RoleUser,
+				Content: observation,
+				Kind:    core.KindToolResult,
+			})
 		}
-		rt.record(core.Turn{Role: "user", Kind: core.KindToolResult, Content: observation})
-		history = append(history, provider.Message{
-			Role:    provider.RoleUser,
-			Content: observation,
-			Kind:    core.KindToolResult,
-		})
 
 	default:
 		return stepResult{outcome: outcomeTerminate}, fmt.Errorf("unknown action %q", resp.Action)

@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/Carudy/pai/internal/chat"
 	"github.com/Carudy/pai/internal/config"
 	"github.com/Carudy/pai/internal/core"
+	"github.com/Carudy/pai/internal/provider"
 )
 
 // recordingPrompter captures the untrusted names a command confirmation offers,
@@ -162,6 +164,48 @@ func TestConfirmTitle(t *testing.T) {
 				t.Errorf("confirmTitle(%q, %q) = %q, want %q", tc.verb, tc.cmd, got, tc.want)
 			}
 		})
+	}
+}
+
+// A batch runs in order, each call as its own observation, so the transcript keeps
+// the same per-call shape a single call produces and a later call is not fused
+// with an earlier one.
+func TestBatchRunsEachCallAsItsOwnObservation(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	first := writeTemp(t, "alpha\n")
+	second := writeTemp(t, "beta\n")
+	reply := `{"action":"tool","reason":"read both","calls":[` +
+		`{"toolname":"read","payload":` + strconv.Quote(first) + `},` +
+		`{"toolname":"read","payload":` + strconv.Quote(second) + `}]}`
+	rp, err := chat.LoadRolePrompt("coder", "")
+	if err != nil {
+		t.Fatalf("load role: %v", err)
+	}
+	rt := &Runtime{Observer: &fakeObserver{}, Prompter: stubPrompter{}, Logger: nopLogger{}, Provider: &fakeProvider{reply: reply}}
+	cfg := &config.UserConfig{DefaultRole: "coder", DefaultModel: "test:model"}
+	history := []provider.Message{{Role: provider.RoleUser, Kind: core.KindInput, Content: "read both"}}
+
+	out, err := step(context.Background(), cfg, rt, rp, history)
+	if err != nil {
+		t.Fatalf("step: %v", err)
+	}
+	var results []string
+	for _, m := range out.history {
+		if m.Kind == core.KindToolResult {
+			results = append(results, m.Content)
+		}
+	}
+	if len(results) != 2 {
+		t.Fatalf("got %d tool results, want one per call: %v", len(results), results)
+	}
+	// Each carries its index and its own file, in call order.
+	for i, want := range []string{first, second} {
+		if !strings.Contains(results[i], "[batch "+strconv.Itoa(i+1)+"/2]") {
+			t.Errorf("result %d is not marked as part of the batch: %q", i, results[i])
+		}
+		if !strings.Contains(results[i], want) {
+			t.Errorf("result %d does not belong to %s: %q", i, want, results[i])
+		}
 	}
 }
 

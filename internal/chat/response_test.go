@@ -334,3 +334,72 @@ func TestParseResponseDoesNotSalvageTruncated(t *testing.T) {
 		t.Fatalf("err = %v, want ErrTruncatedResponse", err)
 	}
 }
+
+// A batch is one object with a calls array: the contract stays "exactly one JSON
+// object", and the batch is one decision to act rather than several.
+func TestParseResponseBatch(t *testing.T) {
+	resp, err := ParseResponse(`{"action":"tool","reason":"read both","calls":[
+		{"toolname":"read","payload":"a.go"},
+		{"toolname":"read","payload":{"path":"b.go","limit":10}}]}`)
+	if err != nil {
+		t.Fatalf("ParseResponse: %v", err)
+	}
+	if err := resp.Validate(); err != nil {
+		t.Fatalf("a batch should validate: %v", err)
+	}
+	calls := resp.ToolCalls()
+	if len(calls) != 2 || calls[0].ToolName != "read" || calls[1].ToolName != "read" {
+		t.Fatalf("calls = %+v", calls)
+	}
+	// The first has no reason of its own, so the reply's reason is the batch's.
+	if resp.Reason != "read both" {
+		t.Errorf("reason = %q", resp.Reason)
+	}
+}
+
+// A single call keeps its own shape, and mixing the two forms is refused: a reply
+// that names a tool and a batch at once has no unambiguous meaning.
+func TestToolCallShapesAreExclusive(t *testing.T) {
+	single, err := ParseResponse(`{"action":"tool","toolname":"execute","payload":"ls","reason":"look"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls := single.ToolCalls(); len(calls) != 1 || calls[0].ToolName != "execute" {
+		t.Fatalf("single calls = %+v", calls)
+	}
+
+	both, err := ParseResponse(`{"action":"tool","toolname":"execute","payload":"ls","calls":[{"toolname":"read","payload":"a"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := both.Validate(); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Fatalf("mixing forms = %v", err)
+	}
+
+	// A call without a name or a payload is refused with the index, so the model
+	// can fix the right entry.
+	nameless, err := ParseResponse(`{"action":"tool","calls":[{"toolname":"read","payload":"a"},{"payload":"b"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := nameless.Validate(); err == nil || !strings.Contains(err.Error(), "calls[1]") {
+		t.Fatalf("nameless call = %v", err)
+	}
+}
+
+// The batch ceiling is the operator's, not the model's, so it is a separate check
+// and its message names the setting.
+func TestValidateLimitForCapsTheBatch(t *testing.T) {
+	resp, err := ParseResponse(`{"action":"tool","calls":[
+		{"toolname":"read","payload":"a"},{"toolname":"read","payload":"b"},{"toolname":"read","payload":"c"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resp.ValidateLimitFor(ChatActions(), 3); err != nil {
+		t.Fatalf("three calls at the limit should pass: %v", err)
+	}
+	err = resp.ValidateLimitFor(ChatActions(), 2)
+	if err == nil || !strings.Contains(err.Error(), "max_tool_calls") {
+		t.Fatalf("over the limit = %v", err)
+	}
+}

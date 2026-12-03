@@ -99,6 +99,15 @@ func incompleteNotice(meta ReplyMeta, attempt int, content string) string {
 	return notice
 }
 
+// ToolCallSpec is one call in a batch: the same three fields a single tool reply
+// carries, grouped so one reply can describe several calls without nesting an
+// object that repeats "action".
+type ToolCallSpec struct {
+	ToolName string          `json:"toolname"`
+	Payload  json.RawMessage `json:"payload"`
+	Reason   string          `json:"reason,omitempty"`
+}
+
 // Response is one agent response: a single JSON object with an action, a payload,
 // and a short reason.
 type Response struct {
@@ -109,6 +118,24 @@ type Response struct {
 	ToolName string          `json:"toolname,omitempty"`
 	Payload  json.RawMessage `json:"payload"`
 	Reason   string          `json:"reason"`
+	// Calls is the batch form of the tool action: several independent calls in one
+	// reply, executed in order. It is a field of the same single object rather than
+	// a stream of objects, because "one reply, one JSON object" is what keeps the
+	// contract checkable — and a batch is one decision to act, not several.
+	Calls []ToolCallSpec `json:"calls,omitempty"`
+}
+
+// ToolCalls returns the calls this response asks for: the batch when it names one,
+// otherwise the single call. An empty result means the response is not a tool
+// action, or names no call at all.
+func (r *Response) ToolCalls() []ToolCallSpec {
+	if len(r.Calls) > 0 {
+		return r.Calls
+	}
+	if r.ToolName == "" {
+		return nil
+	}
+	return []ToolCallSpec{{ToolName: r.ToolName, Payload: r.Payload, Reason: r.Reason}}
 }
 
 // GetPayload decodes the JSON-encoded payload string into a plain Go string.
@@ -151,16 +178,50 @@ func (r *Response) ValidateFor(actions ActionSet) error {
 		}
 		return fmt.Errorf(`invalid action %q; must be one of: %s`, r.Action, valid)
 	}
+	// A tool batch has no payload of its own — the calls carry theirs — so the
+	// generic payload requirement applies to every other shape.
+	batch := r.Action == ActionTool && len(r.Calls) > 0
 	p := strings.TrimSpace(string(r.Payload))
-	if p == "" || p == "null" || p == `""` {
+	if !batch && (p == "" || p == "null" || p == `""`) {
 		return fmt.Errorf(`"payload" must not be empty for action %q`, r.Action)
 	}
 
-	// "tool" must name the tool to run, at the top level.
-	if r.Action == ActionTool && r.ToolName == "" {
-		return fmt.Errorf(`"tool" needs a top-level "toolname", e.g. %s`, ToolExample())
+	// "tool" must name the tool to run: either one call at the top level, or a
+	// batch that names each call. A batch is capped so one reply cannot become an
+	// unattended script; the caller's limit is applied in ValidateLimitFor.
+	if r.Action == ActionTool {
+		calls := r.ToolCalls()
+		if len(calls) == 0 {
+			return fmt.Errorf(`"tool" needs a top-level "toolname", a batch in "calls", e.g. %s`, ToolExample())
+		}
+		if len(r.Calls) > 0 {
+			if r.ToolName != "" {
+				return fmt.Errorf(`"tool" takes either "toolname" or "calls", not both`)
+			}
+			for i, call := range calls {
+				if strings.TrimSpace(call.ToolName) == "" {
+					return fmt.Errorf(`calls[%d] needs a "toolname"`, i)
+				}
+				if p := strings.TrimSpace(string(call.Payload)); p == "" || p == "null" {
+					return fmt.Errorf(`calls[%d] (%s) needs a "payload"`, i, call.ToolName)
+				}
+			}
+		}
 	}
 
+	return nil
+}
+
+// ValidateLimitFor is ValidateFor with the configured batch ceiling. It is a
+// separate method so validation stays a pure function of the response for every
+// caller that has no configuration to hand.
+func (r *Response) ValidateLimitFor(actions ActionSet, maxCalls int) error {
+	if err := r.ValidateFor(actions); err != nil {
+		return err
+	}
+	if maxCalls > 0 && len(r.Calls) > maxCalls {
+		return fmt.Errorf(`"calls" has %d entries; at most %d per reply (tool.max_tool_calls)`, len(r.Calls), maxCalls)
+	}
 	return nil
 }
 
@@ -472,7 +533,7 @@ func ParseResponseWithRetryMeta(
 	for attempt := 0; attempt < maxFormatRetries; attempt++ {
 		resp, repair, err = parseResponse(content)
 		if err == nil {
-			err = resp.ValidateFor(rp.actionSet())
+			err = resp.ValidateLimitFor(rp.actionSet(), cfg.MaxToolCallsFor())
 		}
 		if err == nil {
 			if repair != "" && p.Logger != nil {

@@ -26,9 +26,11 @@ See the [module map](../organization.md) for the surrounding layers.
 - `Chat` / `ChatStr` use `Ports` for provider calls, observation, and logging,
   respecting configured streaming and reporting token usage. The request asks for
   `json_object` by default; `[app] json_schema = true` upgrades it to a JSON
-  Schema that constrains the action enum and the three required fields, leaving
-  `payload` free for tool arguments and prose. That mode is opt-in because
-  provider support is uneven (and often skipped while streaming). `Chat` also
+  Schema that constrains the action enum and the required envelope fields,
+  leaving `payload` free for tool arguments and prose. That mode is opt-in because
+  provider support is uneven (and often skipped while streaming). The generated
+  schema offers `payload` or `calls` via `anyOf` rather than requiring `payload`,
+  because a batch reply has no payload of its own. `Chat` also
   returns the provider's `finish_reason`, or a sentinel when a stream ended
   without its terminal event; the parser uses it to distinguish a token limit
   from a dropped stream or malformed output. A stream that fails
@@ -37,7 +39,13 @@ See the [module map](../organization.md) for the surrounding layers.
   never duplicated); the transport's own bounded waits and retries are described
   in [`internal/provider`](../provider/README.md).
 - `ParseResponse` / `ParseResponseWithRetry` / `ParseResponseWithRetryMeta`
-  validate model actions. The Meta variant is what turns an incomplete JSON
+  validate model actions. A `tool` reply is either one call (`toolname` +
+  `payload`) or a batch (`calls`: a list of independent calls); both are one JSON
+  object, and mixing the two forms is refused because it has no unambiguous
+  meaning. `Response.ToolCalls()` is the accessor that hides the difference, and
+  `ValidateLimitFor` applies the operator's `tool.max_tool_calls` ceiling (default
+  4) separately from the mode's action set, so a client can validate a response
+  without configuration. The Meta variant is what turns an incomplete JSON
   object into an accurate notice (finish reason, bytes, output/reasoning tokens,
   and a bounded tail); served workers forward those format diagnostics to the
   operator log without writing the whole model answer there. Three narrow

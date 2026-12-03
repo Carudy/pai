@@ -47,6 +47,7 @@ var configKeys = map[string]configKey{
 	"papersearch_email":              {section: "tool", key: "papersearch_email", kind: "string"},
 	"remote_shell":                   {section: "tool", key: "remote_shell", kind: "string"},
 	"cmd_timeout_seconds":            {section: "tool", key: "cmd_timeout_seconds", kind: "int"},
+	"max_tool_calls":                 {section: "tool", key: "max_tool_calls", kind: "int"},
 	"confirm_read":                   {section: "tool", key: "confirm_read", kind: "bool"},
 	"conn.url":                       {section: "conn", key: "url", kind: "url"},
 	"conn.origin":                    {section: "conn", key: "origin", kind: "url"},
@@ -374,6 +375,8 @@ func configValue(cfg *config.UserConfig, name string, reveal bool) string {
 		return cfg.RemoteShell
 	case "cmd_timeout_seconds":
 		return strconv.Itoa(int(cfg.CmdTimeout / time.Second))
+	case "max_tool_calls":
+		return strconv.Itoa(cfg.MaxToolCallsFor())
 	case "confirm_read":
 		return strconv.FormatBool(cfg.ConfirmRead)
 	case "conn.url":

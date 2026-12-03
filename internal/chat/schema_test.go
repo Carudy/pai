@@ -12,17 +12,24 @@ const chatGuide = `## Response format
 Reply with exactly ONE JSON object and nothing else — no prose before or after
 it, no markdown code fences. Every response has three fields:
   "action"  one of tool|ask|done|terminate
-  "payload" the action's content
+  "payload" the action's content (a tool batch carries "calls" instead)
   "reason"  a short explanation of why you chose this action
 
 Concrete examples per action:
 
-- tool — run a tool. "toolname" sits at the top level beside "payload"; payload
-  holds the tool's arguments, a string or an object per that tool's schema (listed
-  above). For example, execute takes a plain command, or an object naming the
-  directory to run it in:
+- tool — run a tool. For one call, "toolname" sits at the top level beside
+  "payload" (a string or an object per that tool's schema, listed above). For
+  several independent calls, use "calls": one object, one approval, run in order.
+  Use a batch only when the calls do not depend on each other's output; a call
+  that needs what an earlier one printed belongs in a later reply. For example,
+  execute takes a plain command, or an object naming the directory to run it in:
   {"action":"tool","toolname":"execute","payload":"df -h","reason":"check disk space"}
   {"action":"tool","toolname":"execute","payload":{"cmd":"ls -la","dir":"/var/log"},"reason":"inspect the nginx log dir"}
+  {"action":"tool","reason":"read the three files that define the parser","calls":[
+    {"toolname":"read","payload":"internal/chat/response.go"},
+    {"toolname":"read","payload":"internal/chat/schema.go"},
+    {"toolname":"read","payload":"internal/chat/prompt.go"}
+  ]}
 
 - ask — ask the user a question; payload is the question string.
   {"action":"ask","payload":"Which host should I deploy to?","reason":"the target host is unclear"}
@@ -107,8 +114,23 @@ func TestResponseFormatSchema(t *testing.T) {
 		t.Fatalf("action enum = %v", actions)
 	}
 	required := schema["required"].([]string)
-	if strings.Join(required, ",") != "action,payload,reason" {
+	// Payload is no longer unconditionally required: a tool batch carries "calls"
+	// instead, and the anyOf expresses that choice without letting a reply omit
+	// both.
+	if strings.Join(required, ",") != "action,reason" {
 		t.Fatalf("required = %v", required)
+	}
+	anyOf, ok := schema["anyOf"].([]any)
+	if !ok || len(anyOf) != 2 {
+		t.Fatalf("anyOf should offer payload-or-calls, got %v", schema["anyOf"])
+	}
+	calls, ok := props["calls"].(map[string]any)
+	if !ok || calls["type"] != "array" {
+		t.Fatalf("calls = %v", props["calls"])
+	}
+	item := calls["items"].(map[string]any)
+	if strings.Join(item["required"].([]string), ",") != "toolname,payload" {
+		t.Fatalf("a call must name a tool and a payload: %v", item["required"])
 	}
 	if len(props["payload"].(map[string]any)) != 0 {
 		t.Fatal("payload schema must stay unconstrained for arbitrary tool arguments")

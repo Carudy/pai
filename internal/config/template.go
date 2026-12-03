@@ -150,6 +150,12 @@ elide_tail_lines  = 8
 # timeout: Ctrl+C stops a running command, so long builds are not cut off.
 # cmd_timeout_seconds = 0
 
+# How many tool calls one reply may carry. A batch saves a model round trip per
+# extra call; the calls run in order, each as its own observation, and the first
+# hard error ends the batch. Kept small on purpose: one approval, one transcript
+# entry, and no reply that quietly becomes a script.
+# max_tool_calls = 4
+
 [conn]
 # Default target for "pai conn", the terminal client for a running "pai serve".
 # Flags win, then PAI_SERVE_URL / PAI_SERVE_TOKEN / PAI_SERVE_ORIGIN, then these.

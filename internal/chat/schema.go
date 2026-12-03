@@ -98,15 +98,35 @@ func responseSchema(actions ActionSet) map[string]any {
 	for i, action := range set {
 		names[i] = string(action)
 	}
+	// A reply carries either a single payload or a batch of calls, never both, so
+	// the schema requires one of the two rather than pinning "payload" required:
+	// a batch reply has no payload of its own.
 	return map[string]any{
 		"type":                 "object",
 		"additionalProperties": false,
-		"required":             []string{"action", "payload", "reason"},
+		"required":             []string{"action", "reason"},
 		"properties": map[string]any{
 			"action":   map[string]any{"type": "string", "enum": names},
 			"toolname": map[string]any{"type": "string"},
 			"payload":  map[string]any{},
 			"reason":   map[string]any{"type": "string"},
+			"calls": map[string]any{
+				"type": "array",
+				"items": map[string]any{
+					"type":                 "object",
+					"additionalProperties": false,
+					"required":             []string{"toolname", "payload"},
+					"properties": map[string]any{
+						"toolname": map[string]any{"type": "string"},
+						"payload":  map[string]any{},
+						"reason":   map[string]any{"type": "string"},
+					},
+				},
+			},
+		},
+		"anyOf": []any{
+			map[string]any{"required": []string{"payload"}},
+			map[string]any{"required": []string{"calls"}},
 		},
 	}
 }
@@ -129,7 +149,7 @@ it, no markdown code fences. Every response has three fields:
   "action"  one of `)
 	b.WriteString(set.Enum())
 	b.WriteString(`
-  "payload" the action's content
+  "payload" the action's content (a tool batch carries "calls" instead)
   "reason"  a short explanation of why you chose this action
 
 Concrete examples per action:
@@ -150,12 +170,15 @@ Concrete examples per action:
 func actionGuide(action ActionType) string {
 	switch action {
 	case ActionTool:
-		return `- tool — run a tool. "toolname" sits at the top level beside "payload"; payload
-  holds the tool's arguments, a string or an object per that tool's schema (listed
-  above). For example, execute takes a plain command, or an object naming the
-  directory to run it in:
+		return `- tool — run a tool. For one call, "toolname" sits at the top level beside
+  "payload" (a string or an object per that tool's schema, listed above). For
+  several independent calls, use "calls": one object, one approval, run in order.
+  Use a batch only when the calls do not depend on each other's output; a call
+  that needs what an earlier one printed belongs in a later reply. For example,
+  execute takes a plain command, or an object naming the directory to run it in:
   ` + ToolExample() + `
-  ` + ToolObjectExample()
+  ` + ToolObjectExample() + `
+  ` + ToolBatchExample()
 	case ActionAsk:
 		return `- ask — ask the user a question; payload is the question string.
   {"action":"ask","payload":"Which host should I deploy to?","reason":"the target host is unclear"}`
@@ -199,6 +222,19 @@ func ToolExample() string {
 // so the exact nested shape is shown beside the string one.
 func ToolObjectExample() string {
 	return `{"action":"tool","toolname":"execute","payload":{"cmd":"ls -la","dir":"/var/log"},"reason":"inspect the nginx log dir"}`
+}
+
+// ToolBatchExample shows the batch form: several independent calls in one reply.
+// They are one "tool" action with a "calls" array, not several objects, so the
+// contract is still exactly one object. Calls run in order, so list them in the
+// order you mean them; anything that depends on an earlier result belongs in a
+// later reply, not in the same batch.
+func ToolBatchExample() string {
+	return `{"action":"tool","reason":"read the three files that define the parser","calls":[
+    {"toolname":"read","payload":"internal/chat/response.go"},
+    {"toolname":"read","payload":"internal/chat/schema.go"},
+    {"toolname":"read","payload":"internal/chat/prompt.go"}
+  ]}`
 }
 
 // responseFormat picks the strongest shape the operator opted into. json_object
