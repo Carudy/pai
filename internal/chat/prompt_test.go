@@ -185,7 +185,8 @@ func TestOutputContractPlacement(t *testing.T) {
 	rp := &RolePrompt{
 		Name:  "devops",
 		Intro: "You are an SRE.",
-		Tools: []ToolSpec{{Name: "execute", Brief: "run a shell command"}},
+		// A real tool always carries a shape now, and the tail restates it.
+		Tools: []ToolSpec{{Name: "execute", Brief: "run a shell command", Shape: `"<command>"`}},
 	}
 	head := composeHead(rp, testHostInfo)
 
@@ -205,12 +206,21 @@ func TestOutputContractPlacement(t *testing.T) {
 	if !strings.Contains(tail, OutputReminder()) {
 		t.Errorf("tail is missing the reminder: %q", tail)
 	}
-	if !strings.Contains(tail, "Available tools: execute") {
+	// The tail names every tool and restates its one-line payload shape: the head's
+	// full schema is paid once, and by the time a long session has grown it is far
+	// from the model's attention. A forgotten shape costs a whole rejected turn.
+	if !strings.Contains(tail, "- execute — ") {
 		t.Errorf("tail is missing the tool list: %q", tail)
+	}
+	if !strings.Contains(tail, "payload: ") {
+		t.Errorf("tail is missing a payload shape: %q", tail)
 	}
 	// The tail must stay short: the detailed contract is not repeated there.
 	if strings.Contains(tail, `"action":"terminate"`) {
 		t.Errorf("tail repeats the detailed contract: %q", tail)
+	}
+	if strings.Count(tail, "\n") > 2*len(rp.Tools)+2 {
+		t.Errorf("tail grew beyond one line per tool: %d lines for %d tools", strings.Count(tail, "\n"), len(rp.Tools))
 	}
 	if strings.Contains(OutputReminder(), "\n") {
 		t.Errorf("the reminder should be a single line: %q", OutputReminder())

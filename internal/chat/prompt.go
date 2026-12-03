@@ -221,20 +221,27 @@ func (rp *RolePrompt) ToolNames() []string {
 }
 
 // tail renders the compact per-turn reminder: a one-line restatement of the output
-// contract plus the role's available tools. It must stay byte-identical too; see
-// RolePrompt for why no clock goes here.
+// contract plus every tool with its one-line payload shape. It must stay
+// byte-identical too; see RolePrompt for why no clock goes here.
+//
+// The full schema is in the frozen head, which is paid once and then falls out of
+// attention as the session grows. A model that has forgotten a payload shape
+// spends a whole turn on a rejected call — the most common avoidable cost — so the
+// shapes are restated here, in the last thing read before generating. One line per
+// tool: the keys, not their patterns or limits, which stay in the head.
 func (rp *RolePrompt) tail() string {
 	var b strings.Builder
 	b.WriteString(OutputReminder())
 	if len(rp.Tools) > 0 {
-		b.WriteString("\nAvailable tools: ")
-		for i, t := range rp.Tools {
-			if i > 0 {
-				b.WriteString(" | ")
-			}
+		b.WriteString("\nTool payloads (an object unless the shape is quoted; `toolname` sits at the top level, never inside `payload`):")
+		for _, t := range rp.Tools {
+			b.WriteString("\n- ")
 			b.WriteString(t.Name)
 			if t.Brief != "" {
-				fmt.Fprintf(&b, " (%s)", t.Brief)
+				fmt.Fprintf(&b, " — %s", t.Brief)
+			}
+			if t.Shape != "" {
+				fmt.Fprintf(&b, "\n    payload: %s", t.Shape)
 			}
 		}
 	}
@@ -424,6 +431,7 @@ func LoadRolePromptWithOptions(name string, opts PromptOptions) (*RolePrompt, er
 			Brief:       t.Brief,
 			Description: t.Description,
 			Schema:      t.Schema,
+			Shape:       t.Shape,
 		})
 	}
 
