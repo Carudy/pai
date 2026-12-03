@@ -74,6 +74,56 @@ func IsTrusted(cmd string, trusted []string) bool {
 	return true
 }
 
+// IsReadOnly reports whether every command in the chain is a plain invocation of a
+// command that cannot change state or run other programs.
+//
+// It exists because asking about `ls` is pure noise: reading is already
+// unconfirmed by default (ConfirmRead is off), so confirming the same read just
+// because it went through the shell teaches the user to approve without looking.
+// The set is deliberately tiny and excludes everything with an execution surface —
+// `find` (-exec), `git` (-c, hooks, --exec-path), `sed` (-e w). `rg` is the one entry
+// with such a flag (`--pre`), so it is checked explicitly.
+func IsReadOnly(cmd string) bool {
+	segs := SplitSegments(cmd)
+	if len(segs) == 0 {
+		return false
+	}
+	for _, seg := range segs {
+		name := seg.Name
+		if i := strings.LastIndexByte(name, '/'); i >= 0 {
+			name = name[i+1:]
+		}
+		if !readOnlyCommands[name] {
+			return false
+		}
+		if name == "rg" && hasRipgrepPreprocessor(seg.Text) {
+			return false
+		}
+	}
+	return true
+}
+
+// readOnlyCommands cannot modify the machine or execute another program through
+// their own options. A nameless segment (a redirection, a substitution, a loop) is
+// never in this set, so `ls > out` and `cat $(rm -rf x)` still ask.
+var readOnlyCommands = map[string]bool{
+	"ls": true, "pwd": true, "cat": true, "head": true, "tail": true,
+	"wc": true, "stat": true, "file": true, "grep": true, "rg": true,
+	"diff": true, "du": true, "df": true, "whoami": true, "uname": true,
+}
+
+// hasRipgrepPreprocessor reports whether an rg invocation could run a preprocessor.
+// `--pre` names a command to run for every file, which would turn a "read-only"
+// approval into arbitrary execution.
+func hasRipgrepPreprocessor(text string) bool {
+	for _, field := range strings.Fields(text) {
+		if field == "--pre" || strings.HasPrefix(field, "--pre=") || strings.HasPrefix(field, "--pre-glob") {
+			return true
+		}
+	}
+	return false
+}
+
 // navigationBuiltins are shell builtins that only change the working directory.
 // They run no external code, so granting them trust is meaningless and asking
 // about one is pure noise: a segment naming one is treated as already covered.

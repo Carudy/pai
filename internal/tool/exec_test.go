@@ -335,3 +335,28 @@ func TestNavigationBuiltinsAreExempt(t *testing.T) {
 		t.Errorf("UntrustedSegments = %v, want [1] (only ls)", got)
 	}
 }
+
+// Reading is already unconfirmed, so a plain read through the shell must not ask
+// either — but anything with an execution surface still must.
+func TestIsReadOnly(t *testing.T) {
+	for _, cmd := range []string{
+		"ls -la", "cat main.go", "rg -n foo internal/", "head -50 file.go | tail -10",
+		"grep -rn x .",
+		// A read redirect (`<`) changes nothing and runs nothing, so the segment
+		// keeps its name and the command stays a read. A write redirect does not.
+		"wc -l < file",
+	} {
+		if !IsReadOnly(cmd) {
+			t.Errorf("IsReadOnly(%q) = false, want true", cmd)
+		}
+	}
+	for _, cmd := range []string{
+		"git status", "ls > out", "cat $(rm -rf x)", "rg --pre cat foo", "rg --pre=sh x",
+		"find . -exec rm {} \\;", "sed -i s/a/b/ f", "git commit -m x",
+		"echo hi && rm x", "cd /tmp && ls", "cat <<EOF",
+	} {
+		if IsReadOnly(cmd) {
+			t.Errorf("IsReadOnly(%q) = true, want false", cmd)
+		}
+	}
+}
