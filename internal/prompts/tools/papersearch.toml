@@ -1,5 +1,6 @@
 name        = "papersearch"
 brief       = "find academic papers and original abstracts (arXiv/Crossref, no API key)"
+shape       = "{\"source\", \"query\", \"limit\", \"year_from\", \"year_to\", \"sort\", \"match\", \"offset\"}  (all optional except query)"
 description = '''
 Search academic metadata and abstracts, not full text. The payload is an object.
 Use concise plain-text keywords, not provider query syntax. Choose one source:

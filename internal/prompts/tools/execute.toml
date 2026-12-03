@@ -4,11 +4,13 @@
 #   brief       one-line summary, rendered in the compact per-turn reminder
 #   description detailed prose, rendered once into the frozen system prompt
 #   schema      the shape of the tool's `payload`
+#   shape       one-line payload summary, rendered in the per-turn tail
 #
 # The Go implementation is registered under this name in internal/role/tools.go.
 
 name        = "execute"
 brief       = "run a shell command locally"
+shape       = "\"<command>\"  or  {\"cmd\": \"<command>\", \"dir\": \"<cwd>\", \"timeout_ms\": <ms>}  (dir and timeout optional)"
 description = '''
 Run a shell command locally to check status, make changes, and so on. Unless the
 user says otherwise, commands run under bash on Unix-like systems and PowerShell
@@ -21,4 +23,4 @@ Keep command output small. Sometimes cmd's output is truncated before it reaches
 so a broad command can silently hide the very line you needed. Prefer line
 ranges, `-A/-B` context, `--max-count`, and `head`/`tail` over dumping.
 '''
-schema = '"<shell command>" — or {"cmd": "<shell command>", "dir": "<directory>"} to run it in a specific directory'
+schema = '"<shell command>" — or {"cmd": "<shell command>", "dir": "<directory>", "timeout_ms": 600000} to run it in a specific directory or bound it to a longer time than the configured default'

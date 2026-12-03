@@ -4,11 +4,13 @@
 #   brief       one-line summary, rendered in the compact per-turn reminder
 #   description detailed prose, rendered once into the frozen system prompt
 #   schema      the shape of the tool's `payload`
+#   shape       one-line payload summary, rendered in the per-turn tail
 #
 # The Go implementation is registered under this name in internal/role/tools.go.
 
 name        = "websearch"
 brief       = "search the web for current information"
+shape       = "\"<query>\"  (a plain string, not an object)"
 description = '''
 Search the web for current information. Use it when you encounter an unfamiliar
 term or tool, when the user asks you to look something up, when you need

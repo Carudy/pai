@@ -4,23 +4,28 @@
 #   brief       one-line summary, rendered in the compact per-turn reminder
 #   description detailed prose, rendered once into the frozen system prompt
 #   schema      the shape of the tool's `payload`
+#   shape       one-line payload summary, rendered in the per-turn tail
 #
 # The Go implementation is registered under this name in internal/role/tools.go.
 
 name        = "task_list"
-brief       = "read the group board"
+brief       = "read the board: the work that outlives this activation"
+shape       = "{\"status\": \"<optional filter>\", \"limit\": <optional>}"
 description = '''
-Read your group's board before planning or claiming work. Each row shows the
-task id, its status, its owner, the version you must pass to `task_update`, and
-the title.
+Read the board before planning, before claiming work, and after any compaction.
+Each row shows the task id, its status, its owner, the version you must pass to
+`task_update`, and the title.
+
+The board is the durable record of work that outlives a single conversation. A
+compaction checkpoint restates the open tasks it can still see, but the board is
+the truth, and it is the only thing that survives an arbitrary number of
+turn-summaries: when a checkpoint's OPEN WORK list looks short or stale, read the
+board rather than reconstructing the plan from memory.
 
 Without a filter you see the work that matters now: open, orphaned, blocked, and
 claimed items, actionable first. Filter by status for a narrower view, and read
 a task's version right before you write to it — a version that is a few turns old
 is exactly what a stale-write rejection is for.
-
-Do not rebuild the plan from memory: the board is the shared truth, and another
-member may have finished or blocked the item you are about to start.
 '''
 schema = '''
 {

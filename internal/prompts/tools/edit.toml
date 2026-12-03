@@ -4,11 +4,13 @@
 #   brief       one-line summary, rendered in the compact per-turn reminder
 #   description detailed prose, rendered once into the frozen system prompt
 #   schema      the shape of the tool's `payload`
+#   shape       one-line payload summary, rendered in the per-turn tail
 #
 # The Go implementation is registered under this name in internal/role/tools.go.
 
 name        = "edit"
 brief       = "apply precise, non-overlapping replacements to one file"
+shape       = "{\"path\": \"<file>\", \"old_string\": \"<exact>\", \"new_string\": \"<replacement>\"}  or  {\"path\": \"<file>\", \"edits\": [{\"old_string\": \"<exact>\", \"new_string\": \"<replacement>\"}]}"
 description = '''
 Replace an exact block of text in a file, leaving the rest untouched. Prefer it
 over `sed -i` or a here-doc: it fails loudly when the text is missing or

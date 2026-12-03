@@ -25,6 +25,12 @@ type Tool struct {
 	Brief       string `toml:"brief"`       // one-liner, used in the compact per-turn reminder
 	Description string `toml:"description"` // detailed prose, rendered once into the frozen head
 	Schema      string `toml:"schema"`      // payload shape, rendered into the frozen head
+	// Shape is the payload in one line, rendered in the per-turn tail beside the
+	// tool list. The full schema lives in the head, where it is paid once — but the
+	// head falls out of attention as a long session grows, and a model that has
+	// forgotten the shape spends a whole turn on a rejected call. The tail is the
+	// last thing read before generating, so the one-line shape belongs there.
+	Shape string `toml:"shape"`
 }
 
 // LoadRole resolves a role (user-defined or built-in) and parses it. The parse

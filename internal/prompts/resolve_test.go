@@ -463,3 +463,36 @@ func TestParamValidation(t *testing.T) {
 		})
 	}
 }
+
+// Every built-in tool declares a one-line shape, and a shape is a single line:
+// it is re-read in the per-turn tail, so a multi-line shape would turn the compact
+// reminder into a second copy of the schema.
+func TestEveryBuiltinToolDeclaresAShape(t *testing.T) {
+	for _, name := range ToolNames() {
+		tool, err := ResolveTool(name)
+		if err != nil {
+			t.Fatalf("resolve %q: %v", name, err)
+		}
+		if strings.TrimSpace(tool.Shape) == "" {
+			t.Errorf("tool %q has no shape", name)
+		}
+		if strings.Contains(tool.Shape, "\n") {
+			t.Errorf("tool %q has a multi-line shape: %q", name, tool.Shape)
+		}
+	}
+}
+
+// A params-only user tool derives its shape from the declarations, so a project
+// tool gets the tail line without writing one by hand.
+func TestGeneratedShapeFromParams(t *testing.T) {
+	shape := generatedShape([]Param{
+		{Name: "target", Type: ParamString, Required: true},
+		{Name: "count", Type: ParamNumber},
+	})
+	if shape != `{"target": string (required), "count": number}` {
+		t.Errorf("shape = %q", shape)
+	}
+	if generatedShape(nil) != "{}" {
+		t.Errorf("empty params should render {}")
+	}
+}

@@ -111,6 +111,7 @@ type ResolvedTool struct {
 	Brief       string
 	Description string
 	Schema      string // explicit override; otherwise generated from Params
+	Shape       string // one-line payload shape, rendered in the per-turn tail
 
 	Kind           ToolKind
 	Layer          ToolLayer
@@ -371,6 +372,7 @@ func resolveBuiltin(name string) (ResolvedTool, error) {
 		Brief:       t.Brief,
 		Description: t.Description,
 		Schema:      t.Schema,
+		Shape:       t.Shape,
 		Kind:        ToolBuiltin,
 		Layer:       LayerBuiltin,
 		Source:      source,
@@ -404,6 +406,7 @@ type userToolFile struct {
 	Kind        ToolKind         `toml:"kind"`
 	Description string           `toml:"description"`
 	Schema      string           `toml:"schema"`
+	Shape       string           `toml:"shape"`
 	OutputLimit int              `toml:"output_limit"`
 	Params      map[string]Param `toml:"params"`
 	CLI         *CLISpec         `toml:"cli"`
@@ -555,6 +558,7 @@ func parseToolFile(path, fileBase string, layer ToolLayer) (ResolvedTool, error)
 		Brief:       raw.Brief,
 		Description: raw.Description,
 		Schema:      raw.Schema,
+		Shape:       raw.Shape,
 		Kind:        raw.Kind,
 		Layer:       layer,
 		Source:      path,
@@ -571,6 +575,9 @@ func parseToolFile(path, fileBase string, layer ToolLayer) (ResolvedTool, error)
 	}
 	if rt.Schema == "" {
 		rt.Schema = generatedSchema(params)
+	}
+	if rt.Shape == "" {
+		rt.Shape = generatedShape(params)
 	}
 	rt.DefinitionHash, err = hashTool(rt)
 	if err != nil {
@@ -969,6 +976,29 @@ func validatePlaceholders(s string, params map[string]Param, requireValue bool) 
 
 // generatedSchema renders the payload shape shown in the prompt head. It is
 // deliberately compact; the executor validates the same Param definitions.
+// generatedShape is the one-line payload summary for the per-turn tail: the keys
+// and their types, with required flagged. It is deliberately terse — the tail is
+// re-read every turn, so it names the keys and stops there, while the head keeps
+// the generated schema with patterns, defaults and length limits.
+func generatedShape(params []Param) string {
+	if len(params) == 0 {
+		return "{}"
+	}
+	var b strings.Builder
+	b.WriteString("{")
+	for i, p := range params {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		fmt.Fprintf(&b, "%q: %s", p.Name, p.Type)
+		if p.Required {
+			b.WriteString(" (required)")
+		}
+	}
+	b.WriteString("}")
+	return b.String()
+}
+
 func generatedSchema(params []Param) string {
 	if len(params) == 0 {
 		return "{}"

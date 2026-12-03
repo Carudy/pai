@@ -4,11 +4,13 @@
 #   brief       one-line summary, rendered in the compact per-turn reminder
 #   description detailed prose, rendered once into the frozen system prompt
 #   schema      the shape of the tool's `payload`
+#   shape       one-line payload summary, rendered in the per-turn tail
 #
 # The Go implementation is registered under this name in internal/role/tools.go.
 
 name        = "read"
 brief       = "read a text file, with line numbers"
+shape       = "{\"path\": \"<file>\", \"offset\": <1-based line>, \"limit\": <max lines>}  (offset/limit optional)"
 description = '''
 Read a text file from disk and return its contents with line numbers. Prefer it
 over `cat`: it is bounded (offset/limit), refuses binary files, and numbers every
