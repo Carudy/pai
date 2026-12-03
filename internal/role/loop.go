@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +46,12 @@ type Runtime struct {
 	Recorder    core.Recorder // nil = ephemeral (not persisted)
 	Interactive bool
 	Remote      *tool.RemoteManager // lazily created by the remote tool
+
+	// ArchiveDir, when set, is where compaction keeps the verbatim transcript of
+	// each summarized span. The checkpoint names that file, which is what makes a
+	// lossy summary recoverable without spending model tokens. Empty disables the
+	// archive: the checkpoint then carries only the note and the seeded words.
+	ArchiveDir string
 
 	// Sessions backs the in-session storage commands (/rename, /new). nil when no
 	// store is configured.
@@ -207,10 +215,14 @@ func activate(ctx context.Context, cfg *config.UserConfig, rt *Runtime, conv *co
 		// the oldest turns with a model-written summary. The next step reports
 		// fresh usage, so at most one attempt happens per iteration.
 		if chat.ShouldSummarize(cfg.Context, rt.promptTokens) {
-			if ok, err := compactHistory(ctx, rt, cfg, conv); err != nil {
+			if ok, err := compactHistoryNow(ctx, rt, cfg, conv, cfg.Context.KeepTokensFor()); err != nil {
 				rt.Logger.Errorf("compacting conversation: %v\n", err)
 			} else if ok {
-				rt.Observer.Output("compacted older turns into a summary to stay within the context window")
+				notice := "compacted older turns into a summary to stay within the context window"
+				if path := archivePath(conv.history[0].Content); path != "" {
+					notice += "; span archived at " + path
+				}
+				rt.Observer.Output(notice)
 			}
 			rt.promptTokens = 0
 		}
@@ -256,10 +268,20 @@ func activate(ctx context.Context, cfg *config.UserConfig, rt *Runtime, conv *co
 // recorded transcript and any stored session are untouched. It reports whether
 // anything was compacted.
 func compactHistory(ctx context.Context, rt *Runtime, cfg *config.UserConfig, conv *conversation) (bool, error) {
+	// The automatic path protects the recent working set by size as well as by turn
+	// count: a compaction triggered by one huge turn still keeps the context the task
+	// depends on. /compact is an explicit instruction to compress now, so it keeps
+	// exactly the configured turns and nothing more.
+	return compactHistoryNow(ctx, rt, cfg, conv, cfg.Context.KeepTokensFor())
+}
+
+// compactHistoryNow is compactHistory with an explicit verbatim size floor for the
+// recent window (0 = turn counts only).
+func compactHistoryNow(ctx context.Context, rt *Runtime, cfg *config.UserConfig, conv *conversation, keepTokens int) (bool, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	span, recent := chat.SplitForSummary(conv.history, cfg.Context.KeepTurns)
+	span, recent := chat.SplitForSummaryBudget(conv.history, cfg.Context.KeepTurns, keepTokens)
 	if len(span) == 0 {
 		return false, nil
 	}
@@ -276,12 +298,24 @@ func compactHistory(ctx context.Context, rt *Runtime, cfg *config.UserConfig, co
 	// unexplained pause of several seconds reads as a hang.
 	rt.Observer.Compacting()
 
-	summary, err := chat.Summarize(stepCtx, cfg, rt.chatPorts(), chat.RenderTranscript(span))
+	summary, directives, err := chat.Summarize(stepCtx, cfg, rt.chatPorts(), span)
 	if err != nil {
 		return false, err
 	}
 
-	msg := chat.SummaryMessage(summary)
+	// Keep the span verbatim before it leaves the conversation. A summary is
+	// lossy, and this is the only copy that can answer a later "what exactly did
+	// that error say" without a model call. The archive is best effort: a failure
+	// is a notice, never a reason to skip the checkpoint.
+	archive := rt.archiveSpan(span)
+
+	msg := chat.SummaryCheckpoint{Summary: summary, Directives: directives, Archive: archive}.Message()
+	// The checkpoint stands in for the turns it replaces, and the work that outlives
+	// it is restated from its own record rather than from the model's recollection:
+	// the board, when there is one, and the open tasks it still holds.
+	if open := rt.openWork(); open != "" {
+		msg.Content += "\n\n" + open
+	}
 	conv.history = append([]provider.Message{msg}, recent...)
 
 	// Persist a checkpoint after the turns it stands in for. On attach the replay
@@ -289,6 +323,73 @@ func compactHistory(ctx context.Context, rt *Runtime, cfg *config.UserConfig, co
 	// re-summarized) — while the full transcript is still kept on disk.
 	rt.record(core.Turn{Role: provider.RoleSystem, Kind: core.KindSummary, Content: msg.Content})
 	return true, nil
+}
+
+// openWork renders the board's unfinished tasks for a checkpoint, or "" when the
+// run has no board or nothing is open. It is a bounded read: the board is the
+// host's own record, so a summary cannot lose it, and the list is capped so a
+// crowded board cannot become a second conversation.
+func (rt *Runtime) openWork() string {
+	if rt.Tasks == nil {
+		return ""
+	}
+	tasks, err := rt.Tasks.List("", openWorkLimit)
+	if err != nil {
+		return ""
+	}
+	var open []string
+	for _, t := range tasks {
+		if t.Status.Terminal() {
+			continue
+		}
+		// The limit is passed to the board, but the cap is enforced here too: a
+		// backend is free to return more than asked, and a checkpoint must stay
+		// bounded whatever the host does.
+		if len(open) >= openWorkLimit {
+			open = append(open, fmt.Sprintf("- …and more; read the board with task_list"))
+			break
+		}
+		line := fmt.Sprintf("- %s  %s  owner=%s  %s", t.ID, t.Status, ownerOrNone(t.OwnerName), t.Title)
+		open = append(open, line)
+	}
+	if len(open) == 0 {
+		return ""
+	}
+	return "OPEN WORK (from the board, not the summary):\n" + strings.Join(open, "\n")
+}
+
+// openWorkLimit bounds the board restatement in a checkpoint.
+const openWorkLimit = 20
+
+func ownerOrNone(name string) string {
+	if strings.TrimSpace(name) == "" {
+		return "-"
+	}
+	return name
+}
+
+// archiveSpan writes the summarized span to the session's archive directory and
+// returns its reference, or nil when archiving is off or failed. The file is the
+// transcript as the summarizer saw it, so a later reader gets exactly those turns.
+func (rt *Runtime) archiveSpan(span []provider.Message) *chat.SummaryArchive {
+	dir := strings.TrimSpace(rt.ArchiveDir)
+	if dir == "" {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		rt.Observer.Notice(fmt.Sprintf("compaction archive unavailable: %v", err))
+		return nil
+	}
+	data := chat.RenderTranscript(span)
+	// One-second resolution plus the size is enough to keep two compactions in the
+	// same session from colliding; the sequence is the store's job, not ours.
+	name := fmt.Sprintf("compact-%d-%d.txt", time.Now().Unix(), len(data))
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		rt.Observer.Notice(fmt.Sprintf("compaction archive failed: %v", err))
+		return nil
+	}
+	return &chat.SummaryArchive{Path: path, Turns: chat.UserTurns(span), Bytes: len(data)}
 }
 
 // steeringMessage marks a mid-task user message so the model can tell it apart
@@ -468,19 +569,19 @@ func invokeTool(
 			}
 			observation, err := handler(ctx, cfg, rt, reason, payload)
 			if err != nil {
-				return fmt.Sprintf("[tool error]\nTOOL: %s\nERROR: %v", toolName, err), nil
+				return toolError(resolved, err), nil
 			}
 			return observation, nil
 		case prompts.ToolCLI:
 			observation, err := runCustomCLI(ctx, cfg, rt, resolved, reason, payload)
 			if err != nil {
-				return fmt.Sprintf("[tool error]\nTOOL: %s\nERROR: %v", toolName, err), nil
+				return toolError(resolved, err), nil
 			}
 			return observation, nil
 		case prompts.ToolHTTP:
 			observation, err := runCustomHTTP(ctx, cfg, rt, resolved, reason, payload)
 			if err != nil {
-				return fmt.Sprintf("[tool error]\nTOOL: %s\nERROR: %v", toolName, err), nil
+				return toolError(resolved, err), nil
 			}
 			return observation, nil
 		default:
@@ -499,4 +600,18 @@ func invokeTool(
 		return fmt.Sprintf("[tool error]\nTOOL: %s\nERROR: %v", toolName, err), nil
 	}
 	return observation, nil
+}
+
+// toolError renders a rejected call, with the tool's payload shape beside the
+// failure. The shape is also in the tail, but repeating it here makes the
+// correction possible in the same turn: the model reads the error and the correct
+// shape together, instead of spending the next turn asking the same wrong shape.
+// It is one line, so a failure does not push the observation size up materially.
+func toolError(tool prompts.ResolvedTool, err error) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "[tool error]\nTOOL: %s\nERROR: %v", tool.Name, err)
+	if tool.Shape != "" {
+		fmt.Fprintf(&b, "\nEXPECTED payload: %s", tool.Shape)
+	}
+	return b.String()
 }

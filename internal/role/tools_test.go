@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Carudy/pai/internal/chat"
 	"github.com/Carudy/pai/internal/config"
 	"github.com/Carudy/pai/internal/core"
 )
@@ -161,5 +162,26 @@ func TestConfirmTitle(t *testing.T) {
 				t.Errorf("confirmTitle(%q, %q) = %q, want %q", tc.verb, tc.cmd, got, tc.want)
 			}
 		})
+	}
+}
+
+// A rejected call comes back with the shape that would have been accepted, so the
+// correction happens in the same turn instead of costing a retry.
+func TestToolErrorCarriesExpectedShape(t *testing.T) {
+	rp, err := chat.LoadRolePrompt("coder", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &Runtime{Observer: &fakeObserver{}, Prompter: stubPrompter{}, Logger: nopLogger{}, Provider: &fakeProvider{}}
+
+	out, err := invokeTool(context.Background(), &config.UserConfig{}, rt, rp, "read", json.RawMessage(`{}`), "")
+	if err != nil {
+		t.Fatalf("invokeTool: %v", err)
+	}
+	if !strings.HasPrefix(out, "[tool error]") {
+		t.Fatalf("expected a tool error observation, got %q", out)
+	}
+	if !strings.Contains(out, "EXPECTED payload: ") || !strings.Contains(out, `"path"`) {
+		t.Errorf("the error should restate the payload shape:\n%s", out)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Carudy/pai/internal/chat"
 	"github.com/Carudy/pai/internal/config"
@@ -174,15 +175,27 @@ var toolHandlers = map[string]toolHandler{
 // declared but not executable until Tool P3. A manually constructed prompt with
 // no Resolved set falls back to the built-in handler check.
 func checkToolCoverage(rp *chat.RolePrompt) error {
+	// A tool without a shape renders in the tail as a name and a brief with no
+	// payload line, which is the exact case the tail exists to prevent. Fail at
+	// startup instead of silently going back to rejected calls.
+	missingShape := func(name string) error {
+		return fmt.Errorf("tool %q has no payload shape; add `shape` to internal/prompts/tools/%s.toml", name, name)
+	}
 	if len(rp.Resolved.Tools) == 0 && len(rp.Tools) > 0 {
 		for _, t := range rp.Tools {
 			if _, ok := toolHandlers[t.Name]; !ok {
 				return fmt.Errorf("role %q declares tool %q, which has no handler", rp.Name, t.Name)
 			}
+			if strings.TrimSpace(t.Shape) == "" {
+				return missingShape(t.Name)
+			}
 		}
 		return nil
 	}
 	for _, t := range rp.Resolved.Tools {
+		if strings.TrimSpace(t.Shape) == "" {
+			return missingShape(t.Name)
+		}
 		switch t.Kind {
 		case prompts.ToolBuiltin:
 			if _, ok := toolHandlers[t.Name]; !ok {
@@ -242,6 +255,10 @@ func report(rt *Runtime, output tool.ExecResult, execErr error, okMsg string) {
 type execPayload struct {
 	Cmd string `json:"cmd"`
 	Dir string `json:"dir"`
+	// TimeoutMs bounds this one command, overriding the configured CmdTimeout. A
+	// long build can ask for more time without raising the limit for every later
+	// command in the session; zero keeps the configured behaviour.
+	TimeoutMs int `json:"timeout_ms,omitempty"`
 }
 
 // parseExecPayload accepts either a JSON string (the command) or the
@@ -302,7 +319,11 @@ func runExecute(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason
 	}
 
 	trusted := rt.trustedList(cfg)
-	isTrusted := tool.IsTrusted(cmd, trusted)
+	// A read is already unconfirmed (ConfirmRead is off by default), so confirming
+	// the same read just because it went through the shell teaches the user to
+	// approve without looking. The predicate is name-based and tiny: anything with
+	// an execution surface still asks.
+	isTrusted := tool.IsTrusted(cmd, trusted) || tool.IsReadOnly(cmd)
 	call := core.ToolCall{
 		Name:              "execute",
 		Target:            tool.Shell(),
@@ -333,9 +354,13 @@ func runExecute(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason
 		applyTrust(rt, choice, names)
 	}
 
-	// Bound one command when configured. Zero (the default) leaves it unbounded;
-	// the user's Ctrl+C stops a running command instead.
-	if d := cfg.CmdTimeout; d > 0 {
+	// Bound one command: a per-call timeout wins, then the configured default. Zero
+	// leaves it unbounded; the user's Ctrl+C stops a running command instead.
+	if d := p.TimeoutMs; d > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(d)*time.Millisecond)
+		defer cancel()
+	} else if d := cfg.CmdTimeout; d > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, d)
 		defer cancel()
