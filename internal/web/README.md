@@ -358,8 +358,9 @@ rejected; there is no URL authentication.
   event; heartbeat comments. No Last-Event-ID replay. 404 for no live worker.
 - `GET /api/diagnostics`: SSE `data: <runner.Diagnostic>` frames (lowercase
   fields), heartbeat comments. The browser counterpart of
-  `pai serve --debug-log`: probe verdicts, scheduler decisions, and model usage,
-  each naming its session. Global rather than per-session, no replay (the pane
+  `pai serve --debug-log`: probe verdicts, scheduler decisions, model usage, and
+  one line per finished tool (`tool execute: 1.234s (ok)`), which is what tells a
+  slow command from a slow model. Global rather than per-session, no replay (the pane
   accumulates while the page is open, like the CLI does from launch), and it
   ends with the request context or after the same 30-minute credential lifetime
   as `/api/events`. Read-only; the usual auth and method rules apply.
