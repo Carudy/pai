@@ -1483,3 +1483,37 @@ func TestResidentServicesDoNotConsumeChatCapacity(t *testing.T) {
 		t.Fatalf("third chat = %v, want ErrCapacity", err)
 	}
 }
+
+// A finished tool publishes one diagnostic with its name and duration, so a slow
+// session can be told apart from a slow model without reading the transcript.
+func TestToolDiagnostic(t *testing.T) {
+	m := New(context.Background(), &fakeBackend{turns: map[string][]core.Turn{}}, 2)
+	defer m.Close()
+	diags, stop, err := m.SubscribeDiagnostics()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+
+	w := &worker{m: m, name: "one"}
+	w.ToolCall(core.ToolCall{Name: "execute", Target: "go", Detail: "go build ./..."})
+	w.ToolResult(core.ToolResult{OK: true, Message: "built"})
+
+	for {
+		select {
+		case d := <-diags:
+			if d.Kind != "tool" {
+				continue
+			}
+			if d.Subject != "execute" || d.Outcome != "ok" {
+				t.Fatalf("diagnostic = %+v", d)
+			}
+			if d.Detail == "" {
+				t.Error("a tool diagnostic should carry its duration")
+			}
+			return
+		case <-time.After(2 * time.Second):
+			t.Fatal("no tool diagnostic was published")
+		}
+	}
+}

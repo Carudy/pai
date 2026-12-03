@@ -89,3 +89,24 @@ func TestServeDiagnosticLineStaysOneLine(t *testing.T) {
 		t.Fatalf("detail was not collapsed: %q", line)
 	}
 }
+
+// A tool diagnostic renders as name, duration, outcome on one line: the operator
+// log is for scanning time spent, not for prose.
+func TestServeDiagnosticLineTool(t *testing.T) {
+	line := serveDiagnosticLine(runner.Diagnostic{
+		Time:    time.Date(2026, 1, 2, 3, 4, 5, 0, time.Local),
+		Session: "one",
+		Kind:    "tool",
+		Subject: "execute",
+		Outcome: "failed",
+		Detail:  "1.234s",
+	})
+	if !strings.Contains(line, "tool execute: 1.234s (failed)") {
+		t.Errorf("line = %q", line)
+	}
+	// The renderer terminates its line; "one line" means exactly one, with no
+	// embedded break that a multi-line value could inject.
+	if strings.Count(line, "\n") != 1 || !strings.HasSuffix(line, "\n") {
+		t.Errorf("a diagnostic must stay one line: %q", line)
+	}
+}

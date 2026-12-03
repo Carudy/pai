@@ -39,6 +39,7 @@ type worker struct {
 	contextTokens int      // compaction trigger from config; 0 = disabled
 	cfgTrusted    []string // config trusted_cmds as of the last prepare, for the probe gate
 	activeTool    *core.ToolCall
+	toolStarted   time.Time
 	failure       string
 	instruction   bool
 	abortPrompts  bool
@@ -424,6 +425,9 @@ func (w *worker) ToolCall(c core.ToolCall) {
 	w.latestTool = cloneToolCall(&c)
 	active := c
 	w.activeTool = &active
+	// The wall clock, not the model's: the question this answers is whether time
+	// went to a slow command or a slow reply, and only the host knows the former.
+	w.toolStarted = time.Now()
 	w.phase = "tool"
 	w.emitLocked("tool_call", c)
 }
@@ -431,6 +435,20 @@ func (w *worker) ToolOutput(s string) { w.emit("tool_output", s) }
 func (w *worker) ToolResult(r core.ToolResult) {
 	w.m.mu.Lock()
 	defer w.m.mu.Unlock()
+	// One diagnostic per finished tool: its name, how long it held the step, and
+	// its outcome. Without it a slow session is indistinguishable from a slow
+	// model, which is the first thing an operator needs to know.
+	if w.activeTool != nil {
+		outcome := "ok"
+		switch {
+		case r.Skipped:
+			outcome = "skipped"
+		case !r.OK:
+			outcome = "failed"
+		}
+		w.m.diagLocked(Diagnostic{Session: w.name, Kind: "tool", Subject: w.activeTool.Name, Outcome: outcome,
+			Detail: time.Since(w.toolStarted).Round(time.Millisecond).String()})
+	}
 	w.latestTool = nil
 	w.activeTool = nil
 	w.phase = "waiting_model"

@@ -21,6 +21,16 @@ func serveDiagnosticLine(d runner.Diagnostic) string {
 	b.WriteString("] ")
 
 	switch d.Kind {
+	case "tool":
+		// Duration first, outcome in parentheses: the number is what an operator
+		// scans for when a run feels slow.
+		b.WriteString("tool ")
+		b.WriteString(serveActivityText(d.Subject))
+		b.WriteString(": ")
+		b.WriteString(serveActivityText(d.Detail))
+		b.WriteString(" (")
+		b.WriteString(serveActivityText(d.Outcome))
+		b.WriteString(")")
 	case "watcher":
 		b.WriteString("watcher <")
 		b.WriteString(serveActivityText(d.Subject))
