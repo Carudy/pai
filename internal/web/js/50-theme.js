@@ -17,16 +17,30 @@ function toggleTheme() {
   try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
   applyTheme(next);
 }
-// The settings grid is collapsed on demand and the choice is remembered, like the
-// theme: it is a preference of this browser, not of the session.
-function configCollapsed() { return !!$('config-body').hidden; }
-function applyConfigCollapsed(collapsed, remember = true) {
-  $('config-body').hidden = collapsed;
-  $('toggle-config').setAttribute('aria-expanded', String(!collapsed));
-  if (!remember) return;
-  try { localStorage.setItem(CONFIG_KEY, collapsed ? '1' : '0'); } catch (_) {}
+// The settings card is a <dialog>: the platform supplies focus trapping, Escape,
+// and the backdrop, so opening and closing is a method call rather than a hidden
+// attribute. The open state is not remembered — a settings card that reappears on
+// every reload would be in the way — but the phone default still starts it closed.
+function configOpen() { const d = $('config-panel'); return !!d && d.open === true; }
+// A <dialog> can be dismissed by the platform itself (Escape, the backdrop), and
+// the header button must follow however it happened. Those are the dialog's own
+// lifecycle events, so they are registered with the controller rather than with
+// the user-event wiring.
+function wireConfigDialog() {
+  const dialog = $('config-panel');
+  if (!dialog) return;
+  dialog.onclose = () => $('toggle-config').setAttribute('aria-expanded', 'false');
+  dialog.onclick = event => { if (event.target === dialog) applyConfigOpen(false); };
 }
-function storedConfigCollapsed() { try { return localStorage.getItem(CONFIG_KEY) === '1'; } catch (_) { return false; } }
+wireConfigDialog();
+function applyConfigOpen(open) {
+  const dialog = $('config-panel');
+  const toggle = $('toggle-config');
+  const want = !!open;
+  if (want && dialog.showModal) { if (dialog.open !== true) dialog.showModal(); }
+  else if (!want && dialog.close) { if (dialog.open === true) dialog.close(); }
+  toggle.setAttribute('aria-expanded', String(want));
+}
 // The session list collapses on demand, for the same reason and with the same
 // browser-local memory: the sidebar may grow more sections later.
 function sessionsCollapsed() { return !!$('sessions-body').hidden; }
@@ -62,15 +76,14 @@ function applyComposerCollapsed(collapsed, remember = true) {
   if (!remember) return;
   try { localStorage.setItem(COMPOSER_KEY, collapsed ? '1' : '0'); } catch (_) {}
 }
-// applyLayoutDefaults is the boot case: honour a stored choice, else collapse on a
-// phone and leave the wide layout alone. It runs once and again when the viewport
-// crosses the breakpoint, because a rotated phone should not keep a desktop dock.
+// applyLayoutDefaults is the boot case: honour a stored composer choice, else
+// fold the optional composer controls on a phone. The settings card always starts
+// closed, so there is nothing to restore for it.
 function applyLayoutDefaults() {
   const phone = phoneLayout();
   const storedComposer = storedChoice(COMPOSER_KEY);
-  const storedConfig = storedChoice(CONFIG_KEY);
   applyComposerCollapsed(storedComposer === null ? phone : storedComposer, storedComposer !== null);
-  applyConfigCollapsed(storedConfig === null ? phone : storedConfig, storedConfig !== null);
+  applyConfigOpen(false);
 }
 // The scrim exists only to close a drawer on a touch screen: it is shown by the
 // same media query as the drawer, and a tap is the affordance the drawer buttons

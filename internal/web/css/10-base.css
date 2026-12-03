@@ -203,47 +203,35 @@ main {
     min-height: 0;
 }
 
-/* The actions, title row and settings each own a grid cell rather than floating:
-   a float is out of flow, so a long status line would be laid out underneath the
-   buttons and run off the header. Column 1 is minmax(0, 1fr), which lets the
-   title row shrink so the status ellipsizes before it reaches them. */
+/* The header is two rows and nothing else: the session line, then state and
+   spend. It is a grid of one column so each row can stretch or shrink without
+   reflowing the other, and it never grows with its content. */
 main > header {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto;
     align-items: center;
-    gap: 6px 10px;
-    padding: 14px 22px;
+    gap: 2px;
+    padding: 10px 16px 8px;
     border-bottom: 1px solid var(--border);
     background: var(--panel);
 }
 
 main > header h2 {
-    font-size: 20px;
+    font-size: 17px;
     font-weight: 750;
+    margin: 0;
 }
 
-.header-actions {
-    grid-column: 2;
-    grid-row: 1;
-    display: flex;
-    gap: 6px;
-}
-
+/* The two drawer buttons are for the narrow layouts, where the panels would
+   otherwise cover the conversation permanently. */
 #toggle-sessions,
 #toggle-activity {
     display: none;
 }
 
-/* The header actions are icon-first so a phone spends one short row on them. The
-   glyph is always present; the word is what the media query drops, and the title
-   attribute keeps it discoverable. */
-.header-actions button {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-}
-
+/* Icon controls sit on a text baseline: the glyph is the whole control, and its
+   title attribute carries the word. */
 .action-icon {
     font-size: 15px;
     line-height: 1;

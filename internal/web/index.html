@@ -114,23 +114,42 @@
             </aside>
             <main>
                 <header>
-                    <div class="header-actions">
+                    <!-- Two rows and no more. Row one names the session and holds the
+                         controls reached while working; row two is the run's own state
+                         and its spend. The settings that shape a send (role, model,
+                         reasoning, workspace) are not standing chrome: they open in
+                         their own card and cover nothing while it is closed. -->
+                    <div class="session-title-row">
                         <button
                             id="toggle-sessions"
                             type="button"
+                            class="title-toggle"
                             aria-controls="sidebar"
                             aria-expanded="false"
                             title="Open the session list"
                         >
-                            <span class="action-icon" aria-hidden="true">☰</span><span class="action-text">Sessions</span></button
+                            <span class="action-icon" aria-hidden="true">☰</span></button
+                        ><span id="session-label" class="field-label" hidden>Session:</span>
+                        <h2 id="title">Select or create a session</h2>
+                        <button id="rename-session" type="button" title="Rename this session" hidden>✎ Rename</button
+                        ><button
+                            id="toggle-config"
+                            type="button"
+                            class="config-toggle"
+                            aria-controls="config-panel"
+                            aria-expanded="false"
+                            title="Session settings: role, model, reasoning, workspace"
+                        >
+                            <span aria-hidden="true">🔩</span></button
                         ><button
                             id="toggle-activity"
                             type="button"
+                            class="title-toggle"
                             aria-controls="activity"
                             aria-expanded="false"
                             title="Open context and logs"
                         >
-                            <span class="action-icon" aria-hidden="true">◫</span><span class="action-text">Context</span></button
+                            <span class="action-icon" aria-hidden="true">◫</span></button
                         ><button
                             id="theme-toggle"
                             type="button"
@@ -140,31 +159,26 @@
                             🌙
                         </button>
                     </div>
-                    <div class="session-title-row">
-                        <span id="session-label" class="field-label" hidden>Session:</span>
-                        <h2 id="title">Select or create a session</h2>
-                        <button id="rename-session" type="button" title="Rename this session" hidden>✎ Rename</button>
-                        <div class="status-row">
-                            <span id="state-icon" class="status-icon" aria-hidden="true"></span>
-                            <p id="state" aria-live="polite">Ready when you are</p>
-                            <div class="run-progress-slot">
-                                <div id="run-progress" role="status" hidden>
-                                    <span class="busy-indicator" aria-hidden="true">⏳</span>
-                                    <span id="run-elapsed"></span>
-                                </div>
+                    <div class="status-row">
+                        <span id="state-icon" class="status-icon" aria-hidden="true"></span>
+                        <p id="state" aria-live="polite">Ready when you are</p>
+                        <div class="run-progress-slot">
+                            <div id="run-progress" role="status" hidden>
+                                <span class="busy-indicator" aria-hidden="true">⏳</span>
+                                <span id="run-elapsed"></span>
                             </div>
                         </div>
+                        <div id="token-usage" class="status-line" hidden>
+                            <p id="token-round"></p>
+                            <p id="token-total"></p>
+                        </div>
                     </div>
-                    <div class="session-config">
-                        <button
-                            id="toggle-config"
-                            type="button"
-                            class="config-toggle"
-                            aria-controls="config-body"
-                            aria-expanded="true"
-                        >
-                            <span class="config-caret" aria-hidden="true">▾</span> Session settings
-                        </button>
+                    <dialog id="config-panel" class="settings-card" aria-labelledby="config-title">
+                        <header>
+                            <h2 id="config-title">Session settings</h2>
+                            <button id="close-config" type="button" title="Close" aria-label="Close settings">✕</button>
+                        </header>
+                        <p class="settings-note">These shape the next send; they apply when you press Apply, not while PAI is working.</p>
                         <div id="config-body">
                             <div class="config-row">
                                 <form id="role-form" aria-label="Session role">
@@ -193,13 +207,9 @@
                                     <button id="apply-model" type="submit" disabled>Apply</button>
                                 </form>
                             </div>
+                            <p id="model-hint" class="settings-note">Suggestions are the configured default and saved session models. Type any configured provider:model; spaces around the colon are accepted.</p>
                         </div>
-                        <div id="token-usage" class="config-tokens" hidden>
-                            <p id="token-round"></p>
-                            <p id="token-total"></p>
-                        </div>
-                    </div>
-                    <!--<p id="model-hint">Suggestions are the configured default and saved session models (so you may only see DeepSeek). Type any configured provider:model; spaces around the colon are accepted.</p>-->
+                    </dialog>
                 </header>
                 <div class="conversation-wrapper">
                     <section id="reasoning-preview" aria-label="Current reasoning" hidden>

@@ -46,7 +46,9 @@
         opacity: 1;
         pointer-events: auto;
     }
-    .header-actions {
+    /* The drawer must cover the conversation but never the button that opened it,
+       so the header stays above the panel. */
+    .session-title-row {
         position: relative;
         z-index: 5;
     }
@@ -54,7 +56,7 @@
 
 /* ── Phone ────────────────────────────────────────────────────
    One column, two drawers, and as little standing chrome as possible: the header
-   is a single row of icon buttons, the settings grid and the composer's optional
+   is a single row of icon buttons plus the state line, the composer's optional
    controls fold away, and the timeline takes the full width instead of the wide
    screen's fixed reading column. */
 @media (max-width: 800px) {
@@ -82,41 +84,26 @@
         display: flex;
     }
     main > header {
-        /* One column on a narrow screen: the actions sit above the title row, as
-           they did when they were floated. Padding is tighter than the tablet
-           rule above because every row here costs conversation height. */
-        grid-template-columns: minmax(0, 1fr);
-        padding: 10px 12px;
-        gap: 4px;
+        /* The header is two rows at every width; the phone only tightens the padding,
+           because every row here costs conversation height. */
+        padding: 8px 12px 6px;
     }
-    /* Header: one line of icon buttons above the title, instead of the three
-       stacked rows the default layout's padding leaves room for. The word is
-       dropped by CSS and kept in the title attribute for discovery. */
-    .header-actions {
-        grid-column: 1;
-        grid-row: 1;
-        margin-bottom: 4px;
-        position: relative;
-        z-index: 5;
-    }
-    .header-actions button {
-        padding: 4px 8px;
-        font-size: 12px;
-    }
-    .action-text {
-        display: none;
+    /* The icon controls and the name share one row; the name ellipsizes first
+       because the controls must stay reachable. */
+    .session-title-row button {
+        padding: 3px 6px;
+        font-size: 14px;
     }
     .action-icon {
         font-size: 16px;
     }
     main > header h2 {
-        font-size: 17px;
+        font-size: 16px;
     }
-    .session-title-row {
-        grid-row: 2;
-    }
-    .session-config {
-        grid-row: 3;
+    /* The spend line is the first thing to wrap on a phone: two short lines beat
+       one line that pushes the state out of view. */
+    .status-row {
+        flex-wrap: wrap;
     }
     #conversation {
         padding: 12px;

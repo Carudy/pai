@@ -1189,12 +1189,14 @@ func TestPageLayoutNesting(t *testing.T) {
 		"conversation-wrapper": "main", "conversation": "conversation-wrapper",
 		"pending": "conversation-wrapper", "history": "conversation",
 		"composer-dock": "main", "composer": "composer-dock", "activity": "app",
-		"session-config": "header", "config-body": "session-config", "config-row": "config-body", "model-form": "config-row", "role-form": "config-row",
+		// The settings live in their own <dialog> card: the header keeps the button and
+		// the state line, and nothing that shapes a send takes a standing row.
+		"config-panel": "header", "config-body": "config-panel", "config-row": "config-body", "model-form": "config-row", "role-form": "config-row",
 		"working-dir-form": "config-row", "reasoning-form": "config-row",
 		"apply-model": "model-form", "reasoning-preview": "conversation-wrapper", "prev-input": "conversation-wrapper",
 		"to-bottom": "conversation-wrapper", "session-role": "role-fieldset",
-		"session-title-row": "header", "token-usage": "session-config", "state": "status-row",
-		"toggle-config": "session-config", "context-pane": "activity", "context-usage": "context-pane", "context-detail": "context-usage", "compress-now": "context-usage",
+		"session-title-row": "header", "token-usage": "status-row", "state": "status-row",
+		"toggle-config": "session-title-row", "context-pane": "activity", "context-usage": "context-pane", "context-detail": "context-usage", "compress-now": "context-usage",
 		"activity-tabs": "header", "events": "context-pane", "log-pane": "activity", "diagnostics": "log-pane", "diagnostics-empty": "log-pane",
 		"service-queue-box": "service-body", "service-queue": "service-queue-box",
 	} {

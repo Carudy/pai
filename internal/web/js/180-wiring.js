@@ -57,7 +57,10 @@ $('theme-toggle').onclick = toggleTheme;
 $('show-context').onchange = () => setContextOpen($('show-context').checked);
 $('context-close').onclick = () => setContextOpen(false);
 $('compress-now').onclick = () => { compressNow().catch(error); };
-$('toggle-config').onclick = () => applyConfigCollapsed(!configCollapsed());
+$('toggle-config').onclick = () => applyConfigOpen(!configOpen());
+// The dialog's own lifecycle (Escape, the backdrop, onclose) is registered beside
+// its controller in 50-theme.js: one owner for "is the settings card open".
+$('close-config').onclick = () => applyConfigOpen(false);
 $('context-body').onscroll = onContextScroll;
 globalThis.onpopstate = () => { onPopState().catch(error); };
 $('prev-input').onclick = jumpToPrevInput;

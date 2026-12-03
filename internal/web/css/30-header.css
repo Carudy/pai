@@ -1,27 +1,41 @@
-/* 30 header — the header, status line, and session settings */
-/* ── Session header: title, meta, model, run status ────────── */
+/* 31 header parts — the session line, the status line, and the settings card */
+
+/* ── Session line ──────────────────────────────────────────── */
 
 .session-title-row {
-    /* Both status readouts live in one capped box below. Their length must not
-       decide the layout: a long "Running execute · …" otherwise squeezes the
-       session name and the two readouts fight over the same space. Past the cap
-       they clip inside it. */
-    --status-width: clamp(16ch, 40%, 46ch);
-    grid-column: 1;
-    grid-row: 1;
     display: flex;
     align-items: center;
-    flex-wrap: nowrap;
-    gap: 6px 8px;
+    gap: 6px;
     min-width: 0;
-    overflow: hidden;
+}
+
+/* The controls are icon-sized and share one row: a session line is a place to read
+   and act, not a toolbar grid. */
+.title-toggle,
+.config-toggle,
+#theme-toggle {
+    flex-shrink: 0;
+    padding: 2px 7px;
+    font-size: 13px;
+    line-height: 1.5;
+    background: none;
+    border-color: transparent;
+    color: var(--muted);
+}
+
+.title-toggle:hover,
+.config-toggle:hover,
+#theme-toggle:hover {
+    color: var(--ink);
+    background: var(--soft);
+    border-color: var(--border);
 }
 
 /* The title stays on one ellipsized line so the header never changes height; the
    sidebar carries the full name. */
 .session-title-row h2 {
-    /* The name hugs its text: growing it would push Rename away from the name it
-       belongs to. The slack collects in the status box's auto margin instead. */
+    /* The name takes the slack and ellipsizes: the controls stay together at the
+       right edge however long the name is. */
     flex: 0 1 auto;
     min-width: 0;
     white-space: nowrap;
@@ -33,78 +47,69 @@
    stacked form labels, so it is removed here. */
 #session-label {
     margin-top: 0;
+    flex-shrink: 0;
 }
 
-/* Session settings: two rows of label / control / Apply, sized to their content
-   rather than stretched across the header. The short selects (Role, Reasoning)
-   share the left column and the longer text inputs (Working dir, Model) the
-   right, so each pair lines up; a third control per row can be added later by
-   leaving the last grid track in place. */
-.session-config {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    margin: 6px 0 2px;
-}
+/* ── Settings card ─────────────────────────────────────────── */
 
-/* The settings grid collapses to give the conversation its height back; the
-   toggle itself stays, so a collapsed block can always be reopened. */
-.config-toggle {
-    align-self: flex-start;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 2px 8px;
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-    color: var(--muted);
-    background: none;
-    border-color: transparent;
-}
-
-.config-toggle:hover {
+/* A <dialog> so the platform supplies focus trapping, Escape, and the backdrop. It
+   is a card near the button that opened it, not a page: it closes as soon as the
+   choice is applied or dismissed, and covers nothing while closed. */
+.settings-card {
+    width: min(620px, calc(100vw - 32px));
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
     color: var(--ink);
-    background: var(--soft);
-    border-color: var(--border);
+    box-shadow: 0 20px 60px #0005;
 }
 
-.config-caret {
-    display: inline-block;
-    transition: transform 0.15s;
+.settings-card::backdrop {
+    background: #0004;
 }
 
-.config-toggle[aria-expanded="false"] .config-caret {
-    transform: rotate(-90deg);
+.settings-card > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: none;
+}
+
+.settings-card > header h2 {
+    font-size: 14px;
+    margin: 0;
+}
+
+.settings-note {
+    margin: 0;
+    padding: 8px 14px 0;
+    font-size: 12px;
+    color: var(--muted);
 }
 
 #config-body {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 10px;
+    padding: 10px 14px 14px;
 }
 
-/* #config-body sets display, which would otherwise beat the [hidden] rule. */
-#config-body[hidden] {
-    display: none;
-}
-
-/* Each row is its own grid so the two rows' columns line up only because the
-   forms in a column have equal widths. `max-content` keeps the block compact;
-   the empty third track reserves room for a future control. Collapses to one
-   column when the header gets narrow. */
+/* Two columns of label/control/Apply when there is room, one when there is not.
+   Each form is its own row so a long value cannot squeeze its neighbour. */
 .config-row {
     display: grid;
-    grid-template-columns: repeat(3, max-content);
-    gap: 4px 24px;
-    align-items: center;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 18px;
+    align-items: end;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 620px) {
     .config-row {
-        grid-template-columns: max-content;
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 
@@ -112,22 +117,38 @@
 #model-form,
 #working-dir-form,
 #reasoning-form {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+        "label label"
+        "control apply";
     align-items: center;
-    gap: 6px;
+    gap: 2px 6px;
     min-width: 0;
+}
+
+#role-form label,
+#model-form label,
+#working-dir-form label,
+#reasoning-form label {
+    grid-area: label;
+    margin: 0;
 }
 
 #role-form select,
+#model-form .model-field,
+#working-dir-form input,
 #reasoning-form select {
-    width: 9rem;
+    grid-area: control;
     min-width: 0;
+    width: auto;
 }
 
-#working-dir-form input,
-#model-form .model-field {
-    width: 17rem;
-    min-width: 0;
+#role-form button,
+#model-form button,
+#working-dir-form button,
+#reasoning-form button {
+    grid-area: apply;
 }
 
 #model-form input {
@@ -151,7 +172,6 @@
 #working-dir-form label,
 #reasoning-form label {
     flex-shrink: 0;
-    width: 6.5rem;
 }
 
 /* The session Apply buttons are secondary to the primary actions (Send, Create). */
@@ -212,40 +232,40 @@
     opacity: 0.5;
 }
 
-/* The run status now rides in the title row (no separate status line): it takes
-   the leftover width, and its fixed height keeps the row from reflowing as the
-   text changes. */
+/* Row two: what is happening, then what it cost. The state takes the slack and
+   ellipsizes; the spend sits against the right edge in tabular figures so the
+   numbers do not jitter as they change. */
 .status-row {
     display: flex;
-    align-items: center;
-    flex-wrap: nowrap;
-    /* Capped, not content-sized: the phase text and the run clock share this box,
-       it keeps its width however long they get, and clips what does not fit, so
-       nothing to its left is pushed or overlapped. The auto margin parks it against
-       the right edge, which keeps the name and its Rename button together. */
-    flex: 0 1 var(--status-width);
-    margin-left: auto;
+    align-items: baseline;
     gap: 4px 12px;
     min-width: 0;
-    height: 26px;
-    overflow: hidden;
+    min-height: 18px;
+    font-size: 12px;
+    color: var(--muted);
 }
 
-/* The run-status slot sits in the fixed-height status bar; its own height never
-   contributes to the bar's. */
+#state {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The run clock shares the state's line; its own height never adds a row. */
 .run-progress-slot {
     flex: 0 1 auto;
     min-width: 0;
-    min-height: 0;
 }
 
 #run-progress {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 7px;
     color: var(--accent);
     font-size: 12px;
-    line-height: 22px;
     min-width: 0;
 }
 
@@ -257,37 +277,39 @@
     text-overflow: ellipsis;
 }
 
-/* Token usage sits with the session settings, not the title row, so a long run
-   status can never reflow the header. Two lines: this round, and the run total. */
-.config-tokens {
-    flex: 0 0 auto;
-    /* One row: the two figures are small and adjacent in meaning, so they share a
-       line and only wrap when the header runs out of width. */
+/* Spend is one line of facts, not two paragraphs: Round and Run share the row and
+   wrap only when the viewport cannot hold both. */
+.status-line {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 14px;
-    margin: 2px 0 0;
-    font-size: 11px;
+    justify-content: flex-end;
+    gap: 0 12px;
+    margin-left: auto;
+    min-width: 0;
+    font-size: 12px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
 }
 
-.config-tokens p {
+.status-line p {
     margin: 0;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 #theme-toggle {
-    padding: 2px 8px;
+    flex-shrink: 0;
+    padding: 2px 7px;
     font-size: 13px;
-    line-height: 1.6;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--soft);
+    line-height: 1.5;
+    background: none;
+    border-color: transparent;
     color: var(--muted);
+}
+
+#theme-toggle:hover {
+    color: var(--ink);
+    background: var(--soft);
+    border-color: var(--border);
 }
 
 .busy-indicator {

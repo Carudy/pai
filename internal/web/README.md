@@ -108,27 +108,31 @@ focusing the field shows every suggestion, typing filters it, and choosing one
 fills the field. The field still accepts any configured `provider:model`, with
 spaces around the colon normalized; suggestions are not an allowlist.
 
-The header keeps a compact settings grid (Role, Reasoning, Working dir, and
-Model, each with Apply; it collapses to one column on narrow screens, and the
-grid itself folds away behind a **Session settings** toggle remembered in
-`localStorage`), a Rename
-button, and a light/dark theme switch (remembered in
-`localStorage`; light is the default, seeded from the system preference on a
-first visit). The run status rides in the title row beside the session name at a
-fixed height that truncates, so the header does not reflow as the state text
-changes. Both status readouts — the phase line and the run clock — sit in one box
-whose width is capped (`--status-width`) rather than sized by its text, so a long
-`Running execute · …` can neither push the session name nor overlap anything; it
-clips. The line leads with one glyph per phase (⏳ while waiting on the model,
+The header is **two rows and never grows**, because the conversation below is what
+the page is for. Row one is the session line: the drawer button, `Session: <name>`,
+Rename, a 🔩 **settings** button, the context/logs drawer, and the theme switch.
+Row two is the state line with the spend line pushed to the right edge. Nothing
+that shapes a send takes a standing row: Role, Model, Reasoning effort, and Working
+dir live in a `<dialog id="config-panel">` card that opens from the 🔩 button. The
+platform supplies focus trapping, Escape, and the backdrop; the controller
+(`applyConfigOpen`/`configOpen` in `js/50-theme.js`) owns the open state and the
+button's `aria-expanded`, and the dialog's own `onclose` keeps them honest however
+it was dismissed. The card is never remembered as open — a settings panel that
+reappears on every reload would be in the way.
+
+The theme switch is remembered in `localStorage`; light is the default, seeded
+from the system preference on a first visit. The state line leads with one glyph
+per phase (⏳ while waiting on the model,
 🤔 reasoning, 🔧 a tool, 🗜 compacting, 🙋/❓ waiting on the reader), and the spinner
 animation is applied only where the machine is the busy one, so a prompt shows a
 still glyph. A prompt stops the clock but leaves the box in place, because hiding
 it made the status area blink in and out around every confirmation. The clock shows only the elapsed time (`12s (this browser)`) and not the
 phase, which the line beside it already names: repeating it said the same thing
-twice and doubled the box's length. The phase stays in the clock's tooltip. The
-name hugs its text so the Rename button stays next to it, with the slack collecting
-in the status box's auto margin. The token line under the settings grid reports
-spend only — in and out tokens, this round and for the run. The context figure lives with the context it
+twice. The phase stays in the clock's tooltip. The name takes the row's slack and
+ellipsizes, so the controls stay together at the right edge however long the name
+is. The spend line reports in and out tokens, this round and for the run, in
+tabular figures so the numbers do not jitter; it wraps below the state on a phone.
+The context figure lives with the context it
 describes (see the panel below), because it is a projection rather than a
 measurement, and it belongs where compaction is configured. The conversation
 loads only the most recent turns and appends older ones as
@@ -448,8 +452,9 @@ open.
 A phone has too little height to spend on chrome, so it starts **compact** and
 remembers the choice per browser:
 
-- the header actions drop their words (`Sessions`, `Context`) and keep an icon;
-- the session settings grid starts collapsed (`pai.config-collapsed`);
+- the header controls are already icons at every width, so a phone only tightens
+  their padding;
+- the settings card starts closed (it is not a standing row at any width);
 - the composer keeps its textarea and Send/Cancel, and folds the trust switches
   and the two occasional replies (`Apply plan`, `Steer`) behind an
   `Options & trust` button (`pai.composer-collapsed`). Send and Cancel are never

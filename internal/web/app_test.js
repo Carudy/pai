@@ -42,6 +42,12 @@ class Element {
   setAttribute(key, value) { this.attributes[key] = value; }
   focus() { this.focused = true; }
   remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
+  // The platform's dialog methods. The double cannot trap focus or paint a
+  // backdrop, so it mirrors the one piece of state the UI reads: open. `onclose`
+  // fires the way the browser fires it, because the header button's state depends
+  // on that event rather than on who closed the dialog.
+  showModal() { this.open = true; }
+  close() { const was = this.open === true; this.open = false; if (was && typeof this.onclose === 'function') this.onclose({type: 'close'}); }
 }
 function browser(options = {}) {
   const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
@@ -54,6 +60,10 @@ function browser(options = {}) {
     const node = new Element(id);
     node.hidden = /(^|\s)hidden(\s|>|\/)/.test(tag[0]);
     node.disabled = /(^|\s)disabled(\s|>|\/)/.test(tag[0]);
+    // Attribute values matter too: aria-expanded is read back by tests and by the
+    // platform's own semantics, so seed it from the markup like hidden/disabled
+    // rather than leaving every attribute undefined until JS writes it.
+    for (const m of tag[0].matchAll(/([a-z][a-z0-9-]*)="([^"]*)"/g)) node.attributes[m[1]] = m[2];
     return [id, node];
   }).filter(Boolean));
   let now = 0, timerID = 0;
@@ -727,20 +737,28 @@ assert.equal(live.run('currentStep.log.textContent'), 'line1\nline2\n', 'chunks 
 live.run("currentStep.log = null; activity({type:'tool_output',data:'late'})");
 assert.equal(live.run('currentStep.output'), 'line1\nline2\nlate', 'a chunk without a node is still recorded');
 
-// The settings grid collapses to give the conversation its height back, and the
-// choice is a preference of this browser, like the theme. The event wiring is
-// outside the harness's source, so the toggle is driven as its handler calls it.
-const collapse = browser();
-assert.equal(collapse.get('config-body').hidden, false, 'the settings grid starts open');
-collapse.run('applyConfigCollapsed(!configCollapsed())');
-assert.equal(collapse.get('config-body').hidden, true, 'collapsing hides the grid');
-assert.equal(collapse.get('toggle-config').attributes['aria-expanded'], 'false', 'and the toggle reports it');
-assert.equal(collapse.run("localStorage.getItem('pai.config-collapsed')"), '1', 'the choice is remembered');
-collapse.run('applyConfigCollapsed(!configCollapsed())');
-assert.equal(collapse.get('config-body').hidden, false, 'and the toggle reopens it');
-assert.equal(collapse.get('toggle-config').attributes['aria-expanded'], 'true');
-collapse.run("localStorage.setItem('pai.config-collapsed','1'); applyConfigCollapsed(storedConfigCollapsed())");
-assert.equal(collapse.get('config-body').hidden, true, 'a remembered collapse is restored on boot');
+// The session settings are a <dialog> card, not a standing block: it opens from
+// the header button, reports its state on that button, and closes however the
+// platform dismisses it (the close button, Escape, or the backdrop). The event
+// wiring is outside the harness's source, so the controller is driven directly.
+const settings = browser();
+assert.equal(settings.run('configOpen()'), false, 'the settings card starts closed');
+assert.equal(settings.get('toggle-config').attributes['aria-expanded'], 'false');
+settings.run('applyConfigOpen(true)');
+assert.equal(settings.run('configOpen()'), true, 'the button opens the card');
+assert.equal(settings.get('toggle-config').attributes['aria-expanded'], 'true', 'and the button reports it');
+settings.run('applyConfigOpen(false)');
+assert.equal(settings.run('configOpen()'), false, 'the close button closes it');
+assert.equal(settings.get('toggle-config').attributes['aria-expanded'], 'false', 'and the button reports that too');
+// The dialog fires its own close event when the platform dismisses it (Escape or
+// the backdrop); the button's state must follow that event, not the click that did
+// not happen.
+settings.run('applyConfigOpen(true); $("config-panel").close()');
+assert.equal(settings.get('toggle-config').attributes['aria-expanded'], 'false', 'a native dismiss (Escape) still clears the button state');
+// The card is not standing chrome: its markup is closed on every boot.
+const boot = browser({phone: true});
+boot.run('applyLayoutDefaults()');
+assert.equal(boot.run('configOpen()'), false, 'a phone boot does not leave the settings card open');
 
 // The session list collapses the same way, so the sidebar can grow more sections
 // later without crowding the conversation.
@@ -768,7 +786,7 @@ assert.equal(phone.run('phoneLayout()'), true, 'the harness reports the phone br
 phone.run('applyLayoutDefaults()');
 assert.equal(phone.get('composer-trust').hidden, true, 'a phone starts with the composer options folded');
 assert.equal(phone.get('apply-plan').hidden, true, 'the occasional replies fold with them');
-assert.equal(phone.get('config-body').hidden, true, 'and the settings grid starts collapsed');
+assert.equal(phone.run('configOpen()'), false, 'and the settings card starts closed');
 assert.equal(phone.get('composer-options').attributes['aria-expanded'], 'false', 'the toggle reports the folded state');
 // Send and Cancel must never fold away: they are the only way to act.
 assert.notEqual(phone.get('send').hidden, true, 'send stays reachable');
@@ -779,7 +797,7 @@ assert.equal(phone.run("localStorage.getItem('pai.composer-collapsed')"), '0', '
 const wide = browser();
 assert.equal(wide.run('phoneLayout()'), false);
 assert.equal(wide.get('composer-trust').hidden, false, 'a wide screen keeps the composer open');
-assert.equal(wide.get('config-body').hidden, false, 'and the settings grid open');
+assert.equal(wide.run('configOpen()'), false, 'the settings card is closed until asked for, at every width');
 // A drawer over the conversation has two ways out: the scrim (touch) and Escape
 // (keyboard). Both leave the header button reporting the truth.
 const drawer = browser({phone: true});
