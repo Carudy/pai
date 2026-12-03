@@ -122,6 +122,39 @@ func keepFrom(history []provider.Message, turns int) int {
 	return 0
 }
 
+// keepFromBudget is keepFrom for the destructive layer: the verbatim tail also has
+// to reach minTokens, so a compaction triggered by one huge turn does not fold away
+// the turns that turn depends on.
+//
+// Counting turns alone makes compaction fire far too early in the case that
+// matters most. `keep_turns = 4` plus a single pasted 200 KB file reaches the
+// budget with two or three instructions in flight; summarizing then leaves the
+// model holding a paraphrase of work it is in the middle of. Extending the window
+// by size keeps the most recent work intact, and the summarizer's input is what
+// grows — the checkpoint is still bounded by summaryBudget.
+func keepFromBudget(history []provider.Message, turns, minTokens int) int {
+	cut := keepFrom(history, turns)
+	if minTokens <= 0 || cut <= 0 {
+		return cut
+	}
+	used := 0
+	for i := len(history) - 1; i >= 0; i-- {
+		used += estimateText(history[i].Content)
+		if used < minTokens {
+			continue
+		}
+		// Stop at a turn boundary so a turn is never cut in half; the message that
+		// crossed the budget moves the window back to where its turn began.
+		for j := i; j >= 0; j-- {
+			if isTurnStart(history[j]) {
+				return min(cut, j)
+			}
+		}
+		return 0
+	}
+	return 0
+}
+
 // ReplayTurns selects the turns to replay into the model: the last summary
 // checkpoint stands in for the turns before it, so they are neither resent nor
 // re-summarized, though they stay on disk. Two details keep that replay faithful
@@ -402,8 +435,8 @@ func DescribeCompaction(history []provider.Message, c config.ContextConfig) stri
 // DescribeNoCompaction explains why a compaction has nothing to do, so a manual
 // /compact can say why instead of looking like a button that did nothing. It
 // returns "" when there is something to summarize.
-func DescribeNoCompaction(history []provider.Message, keepTurns int) string {
-	span, recent := SplitForSummary(history, keepTurns)
+func DescribeNoCompaction(history []provider.Message, keepTurns, keepTokens int) string {
+	span, recent := SplitForSummaryBudget(history, keepTurns, keepTokens)
 	if UserTurns(span) > 0 {
 		return ""
 	}

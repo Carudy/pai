@@ -3,6 +3,7 @@ package role
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -52,6 +53,50 @@ func (f *fakeTasks) List(status core.TaskStatus, limit int) ([]core.Task, error)
 		return nil, f.err
 	}
 	return f.list, nil
+}
+
+// A checkpoint restates the work that outlives it from the board, not from the
+// model's recollection: only unfinished tasks, capped, and nothing at all when the
+// run has no board or the board is quiet.
+func TestOpenWorkRestatesTheBoard(t *testing.T) {
+	if (&Runtime{}).openWork() != "" {
+		t.Error("a run with no board has no open work to restate")
+	}
+	ft := &fakeTasks{list: []core.Task{
+		{ID: "t1", Status: core.TaskOpen, Title: "wire the archive"},
+		{ID: "t2", Status: core.TaskClaimed, OwnerName: "me", Title: "split app.js"},
+		{ID: "t3", Status: core.TaskDone, Title: "survey the repo"},
+	}}
+	got := taskRuntime(t, ft).openWork()
+	if !strings.HasPrefix(got, "OPEN WORK (from the board, not the summary):") {
+		t.Fatalf("missing the label that says where this came from:\n%s", got)
+	}
+	if !strings.Contains(got, "wire the archive") || !strings.Contains(got, "split app.js") {
+		t.Errorf("open tasks missing:\n%s", got)
+	}
+	if strings.Contains(got, "survey the repo") {
+		t.Errorf("a finished task must not be restated:\n%s", got)
+	}
+	if !strings.Contains(got, "owner=-") || !strings.Contains(got, "owner=me") {
+		t.Errorf("ownership should be readable:\n%s", got)
+	}
+	// The board is bounded: a crowded board cannot become a second conversation.
+	var many []core.Task
+	for i := 0; i < openWorkLimit+10; i++ {
+		many = append(many, core.Task{ID: fmt.Sprintf("t%d", i), Status: core.TaskOpen, Title: "t"})
+	}
+	capped := taskRuntime(t, &fakeTasks{list: many}).openWork()
+	// The cap plus one line saying there is more: a truncated list that does not
+	// say so invites the model to assume it saw everything.
+	if n := strings.Count(capped, "\n-"); n > openWorkLimit+1 {
+		t.Errorf("restated %d bullets, want at most %d", n, openWorkLimit+1)
+	}
+	if !strings.Contains(capped, "read the board with task_list") {
+		t.Errorf("a truncated restatement must say so:\n%s", capped)
+	}
+	if got := taskRuntime(t, &fakeTasks{list: []core.Task{{ID: "t", Status: core.TaskDone}}}).openWork(); got != "" {
+		t.Errorf("a finished board should restate nothing, got %q", got)
+	}
 }
 
 func taskRuntime(t *testing.T, tasks core.Tasks) *Runtime {

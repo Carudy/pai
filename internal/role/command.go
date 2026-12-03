@@ -348,7 +348,7 @@ func sessionName(name string) string {
 
 func runCompact(c *conversation, _ []string) (cmdOutcome, string) {
 	before := len(c.history)
-	ok, err := compactHistory(c.ctx, c.rt, c.cfg, c)
+	ok, err := compactHistoryNow(c.ctx, c.rt, c.cfg, c, 0)
 	if err != nil {
 		c.notice("compaction failed: %v", err)
 		return cmdHandled, ""
@@ -357,13 +357,32 @@ func runCompact(c *conversation, _ []string) (cmdOutcome, string) {
 		// Say which of the two reasons it is rather than a bare "nothing to do":
 		// with keep_turns counting whole user turns, a session can be long in
 		// messages and still have nothing older than the verbatim window.
-		if reason := chat.DescribeNoCompaction(c.history, c.cfg.Context.KeepTurns); reason != "" {
+		if reason := chat.DescribeNoCompaction(c.history, c.cfg.Context.KeepTurns, c.cfg.Context.KeepTokensFor()); reason != "" {
 			c.output(reason)
 		}
 		return cmdHandled, ""
 	}
 	kept := len(c.history) - 1 // everything after the summary
-	c.output(fmt.Sprintf("compacted %d messages into a summary (%d kept verbatim)",
-		before-kept, kept))
+	report := fmt.Sprintf("compacted %d messages into a summary (%d kept verbatim)",
+		before-kept, kept)
+	// When the span was archived, name the file: it is the only copy of the detail
+	// the note compressed away, and the user cannot look for what it is not told.
+	if path := archivePath(c.history[0].Content); path != "" {
+		report += "; span archived at " + path
+	}
+	c.output(report)
 	return cmdHandled, ""
+}
+
+// archivePath extracts the archive location a checkpoint names, or "" when it has
+// no archive section.
+func archivePath(checkpoint string) string {
+	const marker = "ARCHIVE: the turns this note stands in for were kept verbatim at "
+	if i := strings.Index(checkpoint, marker); i >= 0 {
+		rest := checkpoint[i+len(marker):]
+		if j := strings.Index(rest, " ("); j > 0 {
+			return rest[:j]
+		}
+	}
+	return ""
 }

@@ -284,7 +284,7 @@ func TestDescribeNoCompaction(t *testing.T) {
 		{Role: provider.RoleAssistant, Kind: core.KindOutput, Content: "b"},
 		{Role: provider.RoleUser, Kind: core.KindInput, Content: "c"},
 	}
-	if got := DescribeNoCompaction(short, 3); !strings.Contains(got, "inside the keep_turns = 3 window") {
+	if got := DescribeNoCompaction(short, 3, 0); !strings.Contains(got, "inside the keep_turns = 3 window") {
 		t.Errorf("short session = %q", got)
 	}
 
@@ -293,7 +293,7 @@ func TestDescribeNoCompaction(t *testing.T) {
 		provider.Message{Role: provider.RoleAssistant, Kind: core.KindOutput, Content: "e"},
 		provider.Message{Role: provider.RoleUser, Kind: core.KindInput, Content: "f"},
 		provider.Message{Role: provider.RoleAssistant, Kind: core.KindOutput, Content: "g"})
-	if got := DescribeNoCompaction(long, 3); got != "" {
+	if got := DescribeNoCompaction(long, 3, 0); got != "" {
 		t.Errorf("a compactable session should explain nothing, got %q", got)
 	}
 	if got := UserTurns(long); got != 4 {
@@ -309,7 +309,7 @@ func TestDescribeNoCompaction(t *testing.T) {
 		{Role: provider.RoleUser, Kind: core.KindInput, Content: "c"},
 		{Role: provider.RoleAssistant, Kind: core.KindOutput, Content: "d"},
 	}
-	if got := DescribeNoCompaction(onlySummary, 2); !strings.Contains(got, "would only lose detail") {
+	if got := DescribeNoCompaction(onlySummary, 2, 0); !strings.Contains(got, "would only lose detail") {
 		t.Errorf("summary-only span = %q", got)
 	}
 }

@@ -2,6 +2,8 @@ package role
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -167,6 +169,40 @@ func TestCompactCommandSummarizesOldTurns(t *testing.T) {
 	}
 	if summaries != 1 {
 		t.Errorf("recorded %d summary checkpoints, want 1", summaries)
+	}
+}
+
+// A compaction archives the span it replaces and the checkpoint names the file, so
+// a detail the note compressed away can still be read back verbatim.
+func TestCompactCommandArchivesTheSpan(t *testing.T) {
+	conv, rt, _ := newTestCtx(t)
+	rt.Provider = &fakeProvider{reply: "the note"}
+	rt.ArchiveDir = t.TempDir()
+	conv.cfg.Context.KeepTurns = 1
+	conv.history = []provider.Message{
+		{Role: provider.RoleUser, Kind: core.KindInput, Content: "check disk"},
+		{Role: provider.RoleAssistant, Kind: core.KindOutput, Content: `{"action":"tool","toolname":"execute","payload":"df -h","reason":"look"}`},
+		{Role: provider.RoleUser, Kind: core.KindInput, Content: "now do more"},
+	}
+	if outcome, _ := dispatch(conv, "/compact"); outcome != cmdHandled {
+		t.Fatalf("outcome = %v", outcome)
+	}
+	checkpoint := conv.history[0].Content
+	if !strings.Contains(checkpoint, "ARCHIVE: ") || !strings.Contains(checkpoint, rt.ArchiveDir) {
+		t.Fatalf("checkpoint does not name the archive: %q", checkpoint)
+	}
+	entries, err := os.ReadDir(rt.ArchiveDir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("archive entries = %v %v", entries, err)
+	}
+	data, err := os.ReadFile(filepath.Join(rt.ArchiveDir, entries[0].Name()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The archived file is the span verbatim, including the tool call the note
+	// would otherwise have replaced with a sentence.
+	if !strings.Contains(string(data), "df -h") || !strings.Contains(string(data), "check disk") {
+		t.Errorf("archive lost the span: %s", data)
 	}
 }
 

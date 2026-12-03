@@ -63,6 +63,7 @@ var configKeys = map[string]configKey{
 	"context.elide_min_bytes":        {section: "context", key: "elide_min_bytes", kind: "int"},
 	"context.elide_head_lines":       {section: "context", key: "elide_head_lines", kind: "int"},
 	"context.elide_tail_lines":       {section: "context", key: "elide_tail_lines", kind: "int"},
+	"context.keep_tokens":            {section: "context", key: "keep_tokens", kind: "int"},
 	"context.summarize_after_tokens": {section: "context", key: "summarize_after_tokens", kind: "int"},
 }
 
@@ -348,6 +349,8 @@ func configValue(cfg *config.UserConfig, name string, reveal bool) string {
 		return strconv.Itoa(cfg.Context.ElideHeadLines)
 	case "context.elide_tail_lines":
 		return strconv.Itoa(cfg.Context.ElideTailLines)
+	case "context.keep_tokens":
+		return strconv.Itoa(cfg.Context.KeepTokens)
 	case "context.summarize_after_tokens":
 		return strconv.Itoa(cfg.Context.SummarizeAfterTokens)
 	case "session.persist":

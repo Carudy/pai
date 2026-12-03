@@ -30,9 +30,12 @@ streaming = true
 # when long file writes or reports keep ending with finish_reason="length".
 # max_output_tokens = 65536
 # Ask for a JSON Schema response format instead of plain JSON mode. Enable only
-# if the endpoint supports response_format json_schema; it constrains the reply
-# envelope, but the payload stays free-form. Some providers ignore JSON modes
-# while streaming.
+# if the endpoint supports response_format json_schema. It constrains the ENVELOPE
+# (action must be a known action; toolname required for a tool call), which removes
+# the most common structural rejection. It does not constrain a tool's own payload:
+# those shapes are restated in the per-turn tail and echoed back on a rejected call.
+# Some providers ignore JSON modes while streaming, so enable it per provider rather
+# than globally.
 # json_schema = true
 # Keep the session alive for follow-up input instead of exiting after one task.
 # interactive = true
@@ -66,7 +69,7 @@ persist = false
 # How much of a single command's output is fed back to the model (bytes), and
 # how many lines are kept from its head and tail. The tail is kept on purpose:
 # errors and summaries land at the end of command output.
-exec_limit   = 8000
+exec_limit   = 12000
 search_limit = 8000
 # Paper metadata/abstracts use complete-record truncation (default 16384 bytes).
 # paper_limit = 16384
@@ -79,11 +82,12 @@ tail_lines   = 40
 # older command output is elided to its head and tail so stale results are not
 # resent every turn. Observations smaller than elide_min_bytes are kept whole, and
 # elide_head_lines/elide_tail_lines say how much of an elided one survives: the head
-# names the command, the tail carries the error or summary.
+# names the command, the tail carries the error or summary. The tail is the larger
+# of the two because a stack trace or a compiler error needs more than a few lines.
 keep_turns        = 4
 elide_min_bytes   = 1000
-elide_head_lines  = 8
-elide_tail_lines  = 4
+elide_head_lines  = 12
+elide_tail_lines  = 8
 
 # Elision is gated on the context size, not on the age of a turn: rewriting a
 # message invalidates the provider's cached prompt prefix from there to the end of
@@ -92,10 +96,22 @@ elide_tail_lines  = 4
 # before the model is asked to summarize, or 100000 tokens when that is unset too.
 # elide_after_tokens = 0
 
-# Second layer, opt-in: once the last prompt exceeded this many tokens, the
-# oldest turns are summarized by the model into a single message (in addition to
-# the elision above). 0 = disabled. Also available on demand as /compact.
-# summarize_after_tokens = 32000
+# Size floor for the verbatim tail when the automatic summarization fires: the last
+# keep_turns turns are kept, and at least this many estimated tokens of history with
+# them, so a compaction triggered by one huge turn does not summarize the context the
+# current task depends on. Unset derives a quarter of summarize_after_tokens (or of
+# the elision trigger). /compact never protects more than keep_turns.
+# keep_tokens = 8000
+
+# Second layer: once the last prompt exceeded this many tokens, the oldest turns
+# are replaced by a handoff note (in addition to the elision above). The note is
+# written for a successor agent: current task and how far it got, decisions with
+# their reasons, exact identifiers, constraints, problems, and what is open. The
+# user's own instructions and the accepted decisions are copied in verbatim ahead
+# of the note, the span is archived verbatim on disk, and the checkpoint names that
+# file — so the compression is recoverable. 0 disables it. Also on demand as
+# /compact.
+# summarize_after_tokens = 200000
 
 [tool]
 # Keyless academic search: arxiv (default) or crossref.

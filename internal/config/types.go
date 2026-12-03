@@ -86,10 +86,23 @@ type ContextConfig struct {
 	ElideHeadLines   int
 	ElideTailLines   int
 
+	// KeepTokens is the size floor for the verbatim tail when the destructive
+	// layer runs: the window keeps at least this many estimated tokens (or all the
+	// history, if smaller) on top of KeepTurns, so a compaction set off by one huge
+	// turn does not summarize the context the current task still depends on. Zero
+	// derives it from the summarization budget; see KeepTokensFor.
+	KeepTokens int
+
 	// SummarizeAfterTokens turns on the second compression layer: when the last
-	// prompt exceeded this many tokens, the oldest turns are summarized by the
-	// model into one message and only the last KeepTurns turns are kept. Zero
-	// (the default) disables it — it costs an extra model call, so it is opt-in.
+	// prompt exceeded this many tokens, the oldest turns are replaced by a handoff
+	// note (see chat.Summarize) and only the last KeepTurns turns are kept
+	// verbatim. The note also seeds the user's own instructions and the decisions
+	// the conversation accepted, verbatim and outside the model's prose, so a terse
+	// note cannot paraphrase away what was actually asked for.
+	//
+	// Zero disables automatic summarizing; /compact triggers the same path on
+	// demand. The default is 200000, because past that point every request pays for
+	// history that is unlikely to matter again.
 	SummarizeAfterTokens int
 }
 
@@ -116,6 +129,25 @@ func (c ContextConfig) ElideLimit() int {
 	default:
 		return DefaultElideAfterTokens
 	}
+}
+
+// DefaultKeepTokensFraction is the share of the summarization budget kept verbatim:
+// a quarter of it, so a compaction at 32k tokens still holds about 8k of recent work
+// instead of folding everything down to KeepTurns turns.
+const DefaultKeepTokensFraction = 4
+
+// KeepTokensFor reports the estimated-token floor of the verbatim window when a
+// compaction runs. KeepTokens wins when set; otherwise a quarter of the
+// summarization budget, or half the elision limit when summarization is off, which
+// is the same proportion of the context the session is willing to carry.
+func (c ContextConfig) KeepTokensFor() int {
+	if c.KeepTokens > 0 {
+		return c.KeepTokens
+	}
+	if c.SummarizeAfterTokens > 0 {
+		return c.SummarizeAfterTokens / DefaultKeepTokensFraction
+	}
+	return c.ElideLimit() / DefaultKeepTokensFraction
 }
 
 // tomlConfig mirrors the structure of ~/.config/pai/config.toml.
@@ -150,6 +182,7 @@ type tomlConfig struct {
 		ElideMinBytes        int `toml:"elide_min_bytes"`
 		ElideHeadLines       int `toml:"elide_head_lines"`
 		ElideTailLines       int `toml:"elide_tail_lines"`
+		KeepTokens           int `toml:"keep_tokens"`
 		SummarizeAfterTokens int `toml:"summarize_after_tokens"`
 	} `toml:"context"`
 	Tool struct {
@@ -355,7 +388,10 @@ func defaultConfig() *UserConfig {
 		Streaming:         true,
 		ProvidersConfigs:  make(map[string]ProviderConfig),
 		Context: ContextConfig{
-			ExecLimit:        8000,
+			// 12000 fits a whole source file's worth of grep context in one observation.
+			// At 8000 a `sed -n 1,200p` of a dense file was silently truncated, which
+			// cost a second call to see the rest; the extra 4k is cheaper than that call.
+			ExecLimit:        12000,
 			SearchLimit:      8000,
 			PaperLimit:       16384,
 			HeadLines:        80,
@@ -363,8 +399,13 @@ func defaultConfig() *UserConfig {
 			KeepTurns:        4,
 			ElideAfterTokens: 0,
 			ElideMinBytes:    1000,
-			ElideHeadLines:   8,
-			ElideTailLines:   4,
+			ElideHeadLines:   12,
+			ElideTailLines:   8,
+			// Past ~200k the per-turn cost and latency both climb with every request,
+			// and the oldest turns are the least likely to matter again. The verbatim
+			// tail keeps a quarter of it (KeepTokensFor) plus the last KeepTurns turns,
+			// and the summary is seeded with the user's own words and an archive.
+			SummarizeAfterTokens: 200000,
 		},
 		SessionRecapTurns:   3,
 		SessionRewindBackup: true,
@@ -461,6 +502,9 @@ func (cfg *UserConfig) fromTOML(raw *tomlConfig) {
 	}
 	if ctx.ElideTailLines > 0 {
 		cfg.Context.ElideTailLines = ctx.ElideTailLines
+	}
+	if ctx.KeepTokens > 0 {
+		cfg.Context.KeepTokens = ctx.KeepTokens
 	}
 	if ctx.SummarizeAfterTokens > 0 {
 		cfg.Context.SummarizeAfterTokens = ctx.SummarizeAfterTokens

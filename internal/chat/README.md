@@ -119,9 +119,48 @@ size per request.
 
 The second layer is optional and costs one extra model call: with
 `summarize_after_tokens` set, once the prompt exceeds that token budget the
-oldest turns are summarized into a single message and only the last `keep_turns`
-turns are kept verbatim. Summarization uses a plain call — no streaming, no
-reasoning, no JSON mode. Trigger it on demand in-session with `/compact`.
+oldest turns become one **handoff note** and only the last `keep_turns` turns are
+kept verbatim. Summarization uses a plain call — no streaming, no reasoning, no
+JSON mode — and the note is written for a successor agent rather than as a
+retelling: `GOAL`, `CURRENT` (with how far it got), `DECISIONS` (choice plus a
+compressed reason), `STATE` (identifiers verbatim: paths, hosts, versions,
+commands, error text), `CONSTRAINTS`, `PROBLEMS`, `OPEN`, `EARLIER`. Its size is
+bounded to about a quarter of the span (clamped to 400–4000 words), so it cannot
+come back nearly as large as its input; a note the provider cuts at its output
+limit is continued once rather than stored half-written.
+
+The prompt no longer has to *remember* what the user asked: `chat.SeedDirectives`
+copies the span's user instructions and accepted decisions (the model's own
+`reason` on an action the user went along with) into the checkpoint **verbatim**,
+ahead of the model's prose. The summarizer is told to refer to them rather than
+repeat them, so the ground truth survives even a very terse note. They are
+plain-text lines under `USER REQUESTS` / `ACCEPTED DECISIONS`; peer mail and tool
+output are not seeded, and one line is capped at 2 KB. When a second compaction
+folds an earlier checkpoint into a new one, those seeded lines are carried forward
+verbatim rather than re-derived from the new span — the old instructions exist nowhere
+else. Trigger it on demand in-session with `/compact`.
+
+Automatic compaction also protects the recent working set **by size**: on top of
+`keep_turns`, the verbatim tail reaches at least `keep_tokens` estimated tokens (unset:
+a quarter of `summarize_after_tokens`, or of the elision trigger), extending backward by
+whole turns. Counting turns alone compacts far too early in the case that matters most —
+`keep_turns = 4` plus one pasted 200 KB file reaches the budget with two or three
+instructions in flight, and the model is then left holding a paraphrase of the task it
+is in the middle of. `/compact` is an explicit instruction to compress now, so it keeps
+exactly the configured turns and no floor.
+
+Finally, the span itself is **archived** before it leaves the conversation: the loop
+writes its transcript to `<data dir>/context-archive/<session>/compact-<unix>-<bytes>.txt`
+(`role.Runtime.ArchiveDir`, supplied locally by `cli` and for served workers through the
+optional `runner.ArchiveBackend` port) and the checkpoint ends with an `ARCHIVE:` line
+naming that file. Compaction stays lossy on the wire but becomes *reversible*: the model
+can `read` the file when a detail in the note is too compressed to act on, instead of
+guessing or re-running work — and it costs no tokens until it does. Archiving is best
+effort (a failure is a notice, never a skipped checkpoint), and deleting a session removes
+its archive directory.
+
+A checkpoint renders in the web UI as its own dashed card (`🗜️ Summary`) whose body is
+Markdown; the internal `[conversation summary so far]` label is a heading, not prose.
 
 In both layers user input, assistant replies and answers are never dropped, and
 the full transcript stays in the session store — compression only changes what
