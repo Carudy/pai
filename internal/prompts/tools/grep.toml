@@ -1,0 +1,51 @@
+# Tool: grep
+#
+#   name        identifier used in JSON responses and referenced by roles
+#   brief       one-line summary, rendered in the compact per-turn reminder
+#   description detailed prose, rendered once into the frozen system prompt
+#   schema      the shape of the tool's `payload`
+#   shape       one-line payload summary, rendered in the per-turn tail
+
+name        = "grep"
+brief       = "find matches with their surrounding lines, in one call"
+shape       = "{\"pattern\": \"<regex>\", \"glob\": \"*.go\", \"context\": 2, \"limit\": 20, \"path\": \".\"}  (only pattern required)"
+description = '''
+Search file contents and get each match WITH its surrounding lines, in one call.
+This is the tool for "where is X and what does it look like".
+
+It exists because the alternative is two calls and a shell: `rg -n 'X' | head` to
+locate, then `sed -n 200,260p` to read what the first call pointed at. Both of
+those are guesses at how much output is safe. This tool bounds the output itself
+(20 matches, 2 context lines by default) and returns every match as a block:
+
+    internal/role/loop.go
+      528  func invokeTool(
+    > 544      handler, ok := toolHandlers[toolName]
+      545      if !ok {
+
+The `>` line is the match; the others are context. Use it whenever you already
+know roughly what you are looking for.
+
+`pattern` is a regular expression (ripgrep syntax; extended regex under grep).
+`glob` narrows the search (`*.go`, `internal/**/*.toml`) and is the cheapest way to
+keep a broad pattern from walking a whole repository. `context` is how many lines
+around each match (0 for none, at most 10), `limit` how many matches (at most 100),
+and `path` starts the search somewhere other than the workspace root.
+
+No matches is an answer, not an error: you get an empty result and continue. The
+search is read-only and never asks for confirmation. When you need a symbol's BODY
+and it may be long, ask for a larger `context` (e.g. 40) instead of following up
+with read — that is the call this tool is designed to replace.
+
+On a host with neither ripgrep nor grep this tool reports that and tells you the
+fallback; use `execute` with a bounded command in that case.
+'''
+schema = '''
+{
+  "pattern": "regular expression to find (required)",
+  "glob":    "file glob to narrow the search, e.g. *.go (optional)",
+  "context": "lines of context around each match, 0-10, default 2 (optional)",
+  "limit":   "maximum matches to return, 1-100, default 20 (optional)",
+  "path":    "directory or file to search, default the workspace root (optional)"
+}
+'''
