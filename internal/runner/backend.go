@@ -138,6 +138,16 @@ type Backend interface {
 	Prepare(name string) (*config.UserConfig, provider.Provider, core.Recorder, []provider.Message, func(), error)
 }
 
+// BoardBackend is the optional port a host implements when a session that belongs
+// to no group still has work to track. The board tools then address a personal
+// scope instead of refusing, which is what lets a solo chat session keep a plan
+// across activations and compactions.
+type BoardBackend interface {
+	// PersonalGroupID returns the scope a session's work belongs on: its team's
+	// board when it has one, else a board of its own. Empty means no board.
+	PersonalGroupID(sessionID string) (string, error)
+}
+
 // ArchiveBackend is the optional port for compaction archives: the directory a
 // worker writes the verbatim transcript of a summarized span into. It is separate
 // from Backend because only a host that owns durable storage can offer it; a

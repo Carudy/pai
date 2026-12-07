@@ -193,3 +193,69 @@ func TestGroupMemberIntroRoundTrip(t *testing.T) {
 		t.Fatal("a non-member was described")
 	}
 }
+
+// A solo session gets a board of its own, created on first use and invisible to
+// the team directory: mail, the escalation sweep, and the delete guard resolve a
+// session's group, and none of them may see a phantom team.
+func TestPersonalBoard(t *testing.T) {
+	s := openSQLiteStore(t)
+	defer s.Close()
+	id := makeService(t, s, "solo")
+
+	groupID, err := s.PersonalGroupID(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if groupID == "" {
+		t.Fatal("a solo session needs a board scope")
+	}
+	// Idempotent: a second call converges on the same board.
+	again, err := s.PersonalGroupID(id)
+	if err != nil || again != groupID {
+		t.Fatalf("second call = %q, %v; want %q", again, err, groupID)
+	}
+
+	if groups, err := s.Groups(); err != nil || len(groups) != 0 {
+		t.Fatalf("the team directory lists a personal board: %v %v", groups, err)
+	}
+	if g, ok, err := s.GroupBySession(id); err != nil || ok {
+		t.Fatalf("GroupBySession reports a personal board: %+v %v %v", g, ok, err)
+	}
+
+	// Work on it reads back through the board's own listing, which is what the
+	// task tools call.
+	created, err := s.CreateTask(core.Task{GroupID: groupID, Title: "wire the archive", Status: core.TaskOpen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.GroupID != groupID {
+		t.Fatalf("task landed on %q, want %q", created.GroupID, groupID)
+	}
+	board, err := s.Tasks(groupID, nil, 10)
+	if err != nil || len(board) != 1 {
+		t.Fatalf("personal board = %v %v", board, err)
+	}
+}
+
+// A session in a real group works on the team's board: the personal scope defers
+// to the team, so a member never ends up with two boards.
+func TestPersonalBoardDefersToARealGroup(t *testing.T) {
+	s := openSQLiteStore(t)
+	defer s.Close()
+	a, b := makeService(t, s, "one"), makeService(t, s, "two")
+
+	if err := s.CreateGroup(core.Group{Name: "team", LeadID: a, MaxMembers: 4}, []string{a, b}); err != nil {
+		t.Fatal(err)
+	}
+	team, _, err := s.GroupBySession(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := s.PersonalGroupID(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scope != team.ID {
+		t.Fatalf("scope = %q, want the team board %q", scope, team.ID)
+	}
+}

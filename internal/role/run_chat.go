@@ -75,7 +75,21 @@ func Run(ctx context.Context, cfg *config.UserConfig, rt *Runtime, history []pro
 		}
 		rt.WorkingDir = wd
 	}
-	rp, err := chat.LoadRolePromptForSession(cfg.DefaultRole, cfg.RoleExtra, cfg.RoleExtraTools, cfg.TrustedProjects, rt.WorkingDir, rt.SessionBirth)
+	// A solo session's board is a per-session capability, like a group's mail: it
+	// is added because of where the run is, not because the role asked for it.
+	var sessionTools []string
+	if rt.Tasks != nil {
+		sessionTools = []string{"task_add", "task_claim", "task_update", "task_list"}
+	}
+	rp, err := chat.LoadRolePromptWithOptions(cfg.DefaultRole, chat.PromptOptions{
+		Extra:           cfg.RoleExtra,
+		ExtraTools:      cfg.RoleExtraTools,
+		SessionTools:    sessionTools,
+		SessionSource:   "session:board",
+		TrustedProjects: cfg.TrustedProjects,
+		WorkingDir:      rt.WorkingDir,
+		Born:            rt.SessionBirth,
+	})
 	if err != nil {
 		return fmt.Errorf("load role %q: %w", cfg.DefaultRole, err)
 	}

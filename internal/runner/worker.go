@@ -81,7 +81,20 @@ func (w *worker) run() {
 		if archiver, ok := w.m.backend.(ArchiveBackend); ok {
 			rt.ArchiveDir = archiver.ArchiveDir(w.name)
 		}
+		// The board is for work that outlives one activation. A solo session gets
+		// one too, so a compaction can restate what is still open instead of
+		// trusting the note; the host decides whether it has a scope to offer.
+		if _, ok := w.m.backend.(BoardBackend); ok {
+			rt.Tasks = sessionTasks{m: w.m, from: w.name}
+		}
 		w.m.mu.Lock()
+		// The board tools address a session by its immutable id, so a chat worker
+		// records it too: without this a solo session's own board is unreachable even
+		// though the port is bound.
+		w.sessionID = meta.ID
+		if meta.ID != "" {
+			w.m.sessionIDs[w.name] = meta.ID
+		}
 		w.rt = rt
 		// Seed the conversation's grants, so a command the user already trusted for
 		// this session does not ask again just because the runtime was retired.

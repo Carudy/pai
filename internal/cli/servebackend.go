@@ -77,6 +77,20 @@ func (b *serveBackend) GroupByName(name string) (core.Group, bool, error) {
 	return store.GroupByName(name)
 }
 
+// PersonalGroupID gives a solo session its own board. The store owns the hidden
+// scope, so the runner needs no notion of one.
+func (b *serveBackend) PersonalGroupID(sessionID string) (string, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	boards, ok := b.store.(interface {
+		PersonalGroupID(string) (string, error)
+	})
+	if !ok {
+		return "", errors.New("the store has no personal boards")
+	}
+	return boards.PersonalGroupID(sessionID)
+}
+
 func (b *serveBackend) GroupBySession(sessionID string) (core.Group, bool, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

@@ -483,6 +483,51 @@ func (b *groupTestBackend) seed(name, leadID string, members [][2]string) {
 	}
 }
 
+// personalBackend is a host that can give a solo session its own board. It embeds
+// the group backend so everything else behaves the same, which is the point: the
+// only difference a caller sees is that an ungrouped session has a scope.
+type personalBackend struct{ *groupTestBackend }
+
+func (b personalBackend) PersonalGroupID(sessionID string) (string, error) {
+	if g, ok, err := b.GroupBySession(sessionID); err != nil || ok {
+		return g.ID, err
+	}
+	return "~-" + sessionID, nil
+}
+
+// A solo session on a host with personal boards keeps its plan: add, list, claim,
+// and finish all address one scope, which is what lets a chat session restate its
+// open work after a compaction.
+func TestSoloSessionKeepsItsOwnBoard(t *testing.T) {
+	m, backend := groupManager(t)
+	m.backend = personalBackend{backend}
+	tasks := sessionTasks{m: m, from: "solo"}
+
+	task, err := tasks.Add("wire the archive", "", 0)
+	if err != nil {
+		t.Fatalf("add on a personal board: %v", err)
+	}
+	if !strings.HasPrefix(task.GroupID, "~-") {
+		t.Fatalf("task landed on %q, want a personal scope", task.GroupID)
+	}
+	listed, err := tasks.List("", 10)
+	if err != nil || len(listed) != 1 || listed[0].Title != "wire the archive" {
+		t.Fatalf("list = %+v %v", listed, err)
+	}
+	if _, err := tasks.Claim(task.ID); err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	if _, err := tasks.Update(task.ID, task.Version+1, core.TaskDone, ""); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+
+	// Two solo sessions do not share a board.
+	other, err := (sessionTasks{m: m, from: "lone"}).List("", 10)
+	if err != nil || len(other) != 0 {
+		t.Fatalf("another solo session sees work: %+v %v", other, err)
+	}
+}
+
 func groupManager(t *testing.T) (*Manager, *groupTestBackend) {
 	t.Helper()
 	identities := map[string]string{
@@ -655,7 +700,8 @@ func TestSessionTasksStayInTheGroup(t *testing.T) {
 		t.Fatalf("list = %+v %v", listed, err)
 	}
 
-	// A session outside any group has no board at all.
+	// A host that offers no personal scope keeps the old rule: a session outside
+	// any group has no board at all.
 	if _, err := (sessionTasks{m: m, from: "solo"}).Add("x", "", 0); err == nil || !strings.Contains(err.Error(), "does not belong") {
 		t.Fatalf("ungrouped add = %v", err)
 	}

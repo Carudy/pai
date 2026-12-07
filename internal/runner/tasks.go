@@ -40,10 +40,24 @@ func (t sessionTasks) memberGroup() (core.Group, string, error) {
 	if err != nil {
 		return core.Group{}, "", fmt.Errorf("look up your group: %w", err)
 	}
-	if !in {
+	if in {
+		return g, id, nil
+	}
+	// A solo session works on its own board. The scope comes from the host, which
+	// owns the store; without that port there is no board to address and the tools
+	// say so rather than inventing one.
+	personal, ok := t.m.backend.(BoardBackend)
+	if !ok {
 		return core.Group{}, "", errors.New("this session does not belong to a group")
 	}
-	return g, id, nil
+	scope, err := personal.PersonalGroupID(id)
+	if err != nil {
+		return core.Group{}, "", fmt.Errorf("open your board: %w", err)
+	}
+	if scope == "" {
+		return core.Group{}, "", errors.New("this session does not belong to a group")
+	}
+	return core.Group{ID: scope, Name: scope, MaxMembers: 1}, id, nil
 }
 
 func (t sessionTasks) store() (TaskBackend, error) {

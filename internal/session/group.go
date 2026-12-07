@@ -221,7 +221,7 @@ func (s *sqliteStore) GroupBySession(sessionID string) (core.Group, bool, error)
 FROM groups g
 JOIN group_members m ON m.group_id = g.id
 LEFT JOIN sessions l ON l.id = g.lead_id
-WHERE m.session_id = ?`, sessionID).Scan(&g.ID, &g.Name, &g.Goal, &g.LeadID, &g.LeadName, &g.MaxMembers, &g.Members)
+WHERE m.session_id = ? AND g.name NOT LIKE '~-%'`, sessionID).Scan(&g.ID, &g.Name, &g.Goal, &g.LeadID, &g.LeadName, &g.MaxMembers, &g.Members)
 	if errors.Is(err, sql.ErrNoRows) {
 		return core.Group{}, false, nil
 	}
@@ -234,7 +234,8 @@ WHERE m.session_id = ?`, sessionID).Scan(&g.ID, &g.Name, &g.Goal, &g.LeadID, &g.
 func (s *sqliteStore) Groups() ([]core.Group, error) {
 	rows, err := s.db.Query(`SELECT g.id, g.name, g.goal, g.lead_id, COALESCE(l.name, ''), g.max_members,
   (SELECT COUNT(1) FROM group_members m WHERE m.group_id = g.id)
-FROM groups g LEFT JOIN sessions l ON l.id = g.lead_id ORDER BY g.name`)
+FROM groups g LEFT JOIN sessions l ON l.id = g.lead_id
+WHERE g.name NOT LIKE '~-%' ORDER BY g.name`)
 	if err != nil {
 		return nil, err
 	}
