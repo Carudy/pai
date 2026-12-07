@@ -291,7 +291,9 @@ func readOne(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason, p
 			fmt.Fprintf(&header, "\n… file continues beyond line %d or the read budget was reached; read again with offset=%d", p.Offset+window.Included-1, p.Offset+window.Included)
 		}
 	}
-	rt.Observer.ToolResult(core.ToolResult{OK: true, Message: fmt.Sprintf("read %s (%d lines)", p.Path, window.Included)})
+	// Format the path, not p.Path: the field is a struct so the status line would
+	// read `read {[a.go]} (12 lines)` and show the Go type to the operator.
+	rt.Observer.ToolResult(core.ToolResult{OK: true, Message: fmt.Sprintf("read %s (%d lines)", path, window.Included)})
 	return "[read result]\n" + header.String() + "\n" + window.Body, nil
 }
 

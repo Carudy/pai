@@ -508,6 +508,17 @@ assert.match(readText, /\/a\/b\.go 100:249/, 'read appends the inclusive line ra
 assert.ok(!/Lines/.test(readText), 'read does not add a separate Lines row');
 assert.ok(!/offset/.test(readText) && !/limit/.test(readText), 'read does not show offset/limit rows');
 
+// One call can read several files. Each path gets its own line with the shared
+// range, instead of the array collapsing to "a.go,b.go".
+const readerList = browser();
+readerList.run('renderTurns(' + JSON.stringify([historyTurn(
+  {Role:'assistant', Content:JSON.stringify({action:'tool', toolname:'read', payload:{path:['/a/b.go', '/c/d.go'], offset:5, limit:10}})})
+]) + ')');
+const readList = readerList.get('history').textContent;
+assert.match(readList, /\/a\/b\.go 5:14/, 'the first path keeps its own line');
+assert.match(readList, /\/c\/d\.go 5:14/, 'the second path is shown too');
+assert.ok(!/a\.go,c/.test(readList), 'a path list is not joined into one string');
+
 // A tool result is one line of status on the badge and one Output disclosure. The
 // old card repeated itself: the stored result under "Result" and the same bytes
 // again under "Execution log", plus a "Raw details" JSON block for a payload that

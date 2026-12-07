@@ -1,6 +1,6 @@
 package role
 
-// The grep handler: decode, search, render. Approval plays no part — a search
+// The scan handler: decode, search, render. Approval plays no part — a search
 // changes nothing — so this is the one file tool with no confirmation path.
 
 import (
@@ -25,10 +25,10 @@ type scanPayload struct {
 func runScan(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason string, payload json.RawMessage) (string, error) {
 	var p scanPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
-		return "", fmt.Errorf("grep payload: %w", err)
+		return "", fmt.Errorf("scan payload: %w", err)
 	}
 	if strings.TrimSpace(p.Pattern) == "" {
-		return "", fmt.Errorf(`grep needs a "pattern"`)
+		return "", fmt.Errorf(`scan needs a "pattern"`)
 	}
 	// A path is resolved like every other file tool's, so "src/a.go" means the
 	// session's workspace rather than wherever the process happens to be.
@@ -40,7 +40,7 @@ func runScan(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason st
 		contextLines = *p.Context
 	}
 
-	rt.Observer.ToolCall(core.ToolCall{Name: "grep", Target: p.Glob, Detail: p.Pattern, Reason: reason, Trusted: true})
+	rt.Observer.ToolCall(core.ToolCall{Name: "scan", Target: p.Glob, Detail: p.Pattern, Reason: reason, Trusted: true})
 	res, err := tool.Scan(ctx, tool.ScanSpec{
 		Pattern: p.Pattern,
 		Glob:    p.Glob,
@@ -55,7 +55,7 @@ func runScan(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason st
 	}
 	if len(res.Hits) == 0 {
 		rt.Observer.ToolResult(core.ToolResult{OK: true, Message: "no matches"})
-		return fmt.Sprintf("[grep result] 0 matches (searcher: %s)\nPATTERN: %s", res.Program, p.Pattern), nil
+		return fmt.Sprintf("[scan result] 0 matches (searcher: %s)\nPATTERN: %s", res.Program, p.Pattern), nil
 	}
 	rt.Observer.ToolResult(core.ToolResult{OK: true, Message: fmt.Sprintf("%d match(es) in %d file(s)", len(res.Hits), res.Files)})
 	return renderScan(res, p.Pattern), nil
@@ -66,7 +66,7 @@ func runScan(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason st
 // scannable when several blocks follow each other.
 func renderScan(res tool.ScanResult, pattern string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "[grep result] %d match(es) in %s (searcher: %s)\nPATTERN: %s",
+	fmt.Fprintf(&b, "[scan result] %d match(es) in %s (searcher: %s)\nPATTERN: %s",
 		len(res.Hits), pluralFiles(res.Files), res.Program, pattern)
 	if res.More {
 		b.WriteString("\nMORE: the limit cut the match list; narrow the pattern or raise limit (max 100)")

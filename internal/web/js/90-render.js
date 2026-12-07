@@ -76,7 +76,10 @@ function readPayload(node, value) {
     range = hasLimit ? start + ':' + (start + Math.max(1, Number(value.limit) || 1) - 1) : start + ':\u2026';
   }
   if (value.path !== undefined) {
-    node.append(text('div', 'path', 'field-label'), text('pre', String(value.path) + (range ? ' ' + range : '')));
+    // A path may be a list, and the range applies to every entry: one line per
+    // file keeps each path readable rather than joining them into "a.go,b.go".
+    const paths = Array.isArray(value.path) ? value.path.map((p) => String(p)) : [String(value.path)];
+    node.append(text('div', 'path', 'field-label'), text('pre', paths.map((p) => p + (range ? ' ' + range : '')).join('\n')));
   } else if (range) {
     node.append(text('div', 'Lines', 'field-label'), text('pre', range));
   }
