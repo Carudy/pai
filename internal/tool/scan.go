@@ -12,7 +12,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -132,6 +135,14 @@ func Scan(ctx context.Context, spec ScanSpec) (ScanResult, error) {
 	if strings.TrimSpace(target) == "" {
 		target = "."
 	}
+	// Validate the path before running the searcher. rg and grep are started with
+	// --no-messages, because their warnings on a successful search would otherwise
+	// be parsed as matches; the cost is that a bad path exits 2 with no explanation,
+	// which reads to the model as "the searcher crashed". A stat here is cheap,
+	// backend-independent, and can say what is actually wrong.
+	if err := checkScanTarget(dir, target); err != nil {
+		return ScanResult{}, err
+	}
 	timeout := spec.Timeout
 	if timeout <= 0 {
 		timeout = scanDefaultTimeout
@@ -149,7 +160,9 @@ func Scan(ctx context.Context, spec ScanSpec) (ScanResult, error) {
 	if result.ExitCode != 0 && result.ExitCode != 1 {
 		trimmed := strings.TrimSpace(result.Output)
 		if trimmed == "" {
-			trimmed = "no output"
+			// --no-messages suppressed the reason. Name the likely one instead of
+			// handing back a bare exit code the model can only retry.
+			trimmed = "no message from the searcher; the path may be unreadable"
 		}
 		return ScanResult{}, fmt.Errorf("%s exited %d: %s", backend.name, result.ExitCode, clip(firstLine(trimmed), 300))
 	}
@@ -160,6 +173,33 @@ func Scan(ctx context.Context, spec ScanSpec) (ScanResult, error) {
 		files[hit.File] = true
 	}
 	return ScanResult{Program: backend.name, Hits: hits, Files: len(files), More: more}, nil
+}
+
+// checkScanTarget reports why a target cannot be searched, before the searcher
+// runs. It resolves a relative target against the search directory, because that
+// is where the searcher will look for it.
+func checkScanTarget(dir, target string) error {
+	if strings.TrimSpace(target) == "." {
+		return nil
+	}
+	path := target
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("scan target %q does not exist (resolved to %s); check the path, or omit it to search the whole workspace", target, path)
+		}
+		return fmt.Errorf("scan target %q: %w", target, err)
+	}
+	if info.IsDir() {
+		return nil
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("scan target %q is not a regular file or directory", target)
+	}
+	return nil
 }
 
 // scanArgv builds the argv for one backend. Both get the pattern through `-e` so

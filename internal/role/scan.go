@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Carudy/pai/internal/chat"
 	"github.com/Carudy/pai/internal/config"
 	"github.com/Carudy/pai/internal/core"
 	"github.com/Carudy/pai/internal/tool"
@@ -58,13 +59,19 @@ func runScan(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason st
 		return fmt.Sprintf("[scan result] 0 matches (searcher: %s)\nPATTERN: %s", res.Program, p.Pattern), nil
 	}
 	rt.Observer.ToolResult(core.ToolResult{OK: true, Message: fmt.Sprintf("%d match(es) in %d file(s)", len(res.Hits), res.Files)})
-	return renderScan(res, p.Pattern), nil
+	return renderScan(res, p.Pattern, searchTruncate(cfg)), nil
 }
 
 // renderScan is the observation the model reads: a header stating the bound, then
 // one block per match. The `>` marker is the match itself, so the output stays
 // scannable when several blocks follow each other.
-func renderScan(res tool.ScanResult, pattern string) string {
+//
+// The result is cut to the search byte budget before it reaches history. limit and
+// context bound the number of lines, not their size: 100 matches with 10 context
+// lines each is about 2100 raw file lines, and every other observation-producing
+// tool already has a byte cap. Leaving this one uncapped made a broad pattern the
+// cheapest way to flood the context, which is the opposite of what a bound is for.
+func renderScan(res tool.ScanResult, pattern string, trunc chat.Truncate) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "[scan result] %d match(es) in %s (searcher: %s)\nPATTERN: %s",
 		len(res.Hits), pluralFiles(res.Files), res.Program, pattern)
@@ -87,7 +94,7 @@ func renderScan(res tool.ScanResult, pattern string) string {
 			fmt.Fprintf(&b, "\n       %s", line)
 		}
 	}
-	return b.String()
+	return trunc.Apply(b.String())
 }
 
 func pluralFiles(n int) string {

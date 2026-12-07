@@ -483,15 +483,23 @@ func runWebsearch(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reas
 		return fmt.Sprintf("[search error]\nSEARCH QUERY: %s\nERROR: %v", query, err), nil
 	}
 
-	// Keep the top few results for agent context (the summary shows the original count).
+	// Keep the top few results for agent context.
 	total := len(sr.Results)
 	if total > 3 {
 		sr.Results = sr.Results[:3]
 	}
 
+	// The status says how many were kept, not how many the provider found: "12
+	// results" beside a body holding 3 reads as a truncated answer the model cannot
+	// tell is truncated, and it will cite the missing nine.
+	shown := len(sr.Results)
+	message := fmt.Sprintf("%d results in %.2fs", shown, sr.ResponseTime)
+	if total > shown {
+		message = fmt.Sprintf("%d of %d results in %.2fs", shown, total, sr.ResponseTime)
+	}
 	rt.Observer.ToolResult(core.ToolResult{
 		OK:      true,
-		Message: fmt.Sprintf("%d results in %.2fs", total, sr.ResponseTime),
+		Message: message,
 		Detail:  searchPreview(sr),
 	})
 

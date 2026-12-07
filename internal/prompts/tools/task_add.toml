@@ -10,7 +10,7 @@
 
 name        = "task_add"
 brief       = "add a task to the group board"
-shape       = "{\"title\": \"<short>\", \"detail\": \"<optional longer>\", \"priority\": \"<optional>\"}"
+shape       = "{\"title\": \"<short>\", \"detail\": \"<optional longer>\", \"priority\": <1-100, optional>}"
 description = '''
 Put one unit of work on your group's board so a colleague can pick it up, or so
 the team can see it is planned. A task has a short title and optional detail;

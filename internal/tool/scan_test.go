@@ -132,3 +132,19 @@ func TestScanRequiresAPattern(t *testing.T) {
 		t.Error("an empty pattern should be refused")
 	}
 }
+
+// A target that does not exist must say so. Both backends run with --no-messages
+// (their warnings on a successful search would parse as matches), so without this
+// check a bad path exits 2 with empty output and the model sees only "rg exited 2",
+// which is indistinguishable from a crash and gets retried unchanged.
+func TestScanNamesAMissingTarget(t *testing.T) {
+	_, err := Scan(t.Context(), ScanSpec{Pattern: "package", Path: "no/such/file.go"})
+	if err == nil {
+		t.Fatal("scanning a missing path succeeded")
+	}
+	for _, want := range []string{"does not exist", "no/such/file.go", "omit it"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+}
