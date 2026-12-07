@@ -577,3 +577,36 @@ func TestRunBatchEditEnforcesTheLimits(t *testing.T) {
 		t.Errorf("the first file changed before the limit was checked: %q", got)
 	}
 }
+
+// Reading several files is one call but several observations: the round is saved,
+// not the per-file check. This is the shape the shell `cat a; cat b` calls were
+// standing in for (69 of them in one session).
+func TestRunReadSeveralPaths(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "a.txt")
+	second := filepath.Join(dir, "b.txt")
+	if err := os.WriteFile(first, []byte("alpha\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(second, []byte("beta\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, _ := json.Marshal(map[string]any{"path": []string{first, second}})
+	out, err := runRead(context.Background(), &config.UserConfig{}, testEditRuntime(true), "r", raw)
+	if err != nil {
+		t.Fatalf("runRead: %v", err)
+	}
+	for _, want := range []string{"FILE: " + first, "alpha", "FILE: " + second, "beta"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output is missing %q:\n%s", want, out)
+		}
+	}
+
+	// A missing file fails the call: one unreadable entry must not be silently
+	// skipped, or a later edit would work from an assumption nobody stated.
+	raw, _ = json.Marshal(map[string]any{"path": []string{first, filepath.Join(dir, "absent.txt")}})
+	if _, err := runRead(context.Background(), &config.UserConfig{}, testEditRuntime(true), "r", raw); err == nil {
+		t.Fatal("a list with a missing file succeeded")
+	}
+}

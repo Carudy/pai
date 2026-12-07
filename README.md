@@ -1096,6 +1096,13 @@ It is independent of `--activity-log`, so either or both can be on. The web UI's
 **Logs** tab subscribes to the same diagnostics, so it shows these lines whether
 or not this flag is set.
 
+A turn that passes 25 rounds is reported once as `turn rounds: long (25)`. The
+count is rounds since the instruction arrived, and it is observe-only: the loop is
+not stopped or summarized differently, because a harness that truncates long work
+before anyone has measured what those turns contain trades a visible cost for an
+invisible one. One session measured here put 82% of its rounds into 13 of 35
+instructions, which is why the line exists at all.
+
 ```text
 2026-10-27T14:30:00 [river] watcher <level>: result "1 level=6.4 mode=danger", triggered, next 14:30:30
 2026-10-27T14:30:30 [river] watcher <level>: result "1 level=6.4 mode=danger", not triggered (already reported this episode), next 14:31:00

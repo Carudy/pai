@@ -202,6 +202,7 @@ per finished call, so a slow session can be told apart from a slow model.
   task_list    {"status":..., "limit":...}
   remote       {"host":..., "cmd":...}
   read         {"path":..., "offset":..., "limit":...}
+               or {"path": ["a", "b"], "offset":..., "limit":...}  (one file or a list)
   edit         {"path":..., "old_string":..., "new_string":..., "replace_all":...}
                or {"path":..., "edits":[{"old_string":..., "new_string":...}]}
   write        {"path":..., "content":...}
