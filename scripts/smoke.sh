@@ -14,6 +14,18 @@
 #
 #   make smoke              # uses the configured provider
 #   PAI_SMOKE_MODEL=kimi:k2 make smoke
+#
+# WHAT IT CANNOT SEE. It checks the text of one run, so it covers naming and display
+# drift - a leftover tool name, a Go value printed where prose belongs, an error that
+# says nothing. It cannot cover behaviour at a boundary: changedRegion returning ""
+# for an edit at end-of-file passes this script, because the run never performs that
+# edit. Behaviour belongs in a unit test, which can construct the exact input.
+#
+# One trap worth knowing, found by making this script fail on purpose: the terminal
+# renders the tool NAME as an event, but an observation's header is written straight
+# into history and never reaches stdout. A version that read only stdout passed
+# while `[scan result]` was renamed to `[grep result]` in the source. The probe
+# therefore keeps a named session and checks `session export` as well.
 set -eu
 cd "$(dirname "$0")/.."
 
