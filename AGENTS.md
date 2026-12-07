@@ -195,6 +195,8 @@ per finished call, so a slow session can be told apart from a slow model.
   ```
   execute      "df -h"
                or {"cmd": "df -h", "dir": "/var/log"}
+  grep         {"pattern":..., "glob":..., "context":..., "limit":..., "path":...}
+               (only pattern required; runs rg, else grep, else says so)
   papersearch  {"source":..., "query":..., "limit":..., "year_from":..., "year_to":..., "sort":..., "match":..., "offset":...}
   mail         {"to":..., "text":...}
   task_add     {"title":..., "detail":..., "priority":...}
