@@ -2015,3 +2015,29 @@ async function verifyGroupActivityWindow() {
   p.run("groupActivityShown=10; groupView.activity=" + JSON.stringify(rows(3)) + "; paintGroup()");
   assert.equal(p.get('group-activity-more').hidden, true);
 }
+
+// Every edit shape renders as a patch. The three shapes exist so one replacement
+// needs no ceremony, but only the single-replacement form used to say which file
+// changed and how: the array forms showed a folded JSON block instead, and those
+// are exactly the shapes used when a call changes several places or files.
+const shapes = browser();
+shapes.run('renderTurns(' + JSON.stringify([
+  call('edit', {path: '/one.go', edits: [{old_string: 'a', new_string: 'b'}, {old_string: 'c', new_string: 'd'}]}),
+  call('edit', {files: [{path: '/two.go', edits: [{old_string: 'e', new_string: 'f'}]}, {path: '/three.go', edits: [{old_string: 'g', new_string: 'h'}]}]}),
+]) + ')');
+const shapeCards = [...shapes.get('history').children];
+for (const [i, label] of [[0, 'edits array'], [1, 'files array']]) {
+  const card = shapeCards[i];
+  const lines = descendants(card).filter(n => n.tag === 'span' && /diff-line/.test(n.className)).map(n => n.textContent.trim());
+  assert.ok(lines.length > 0, label + ' renders a patch');
+  assert.ok(lines.some(l => l.startsWith('-')), label + ' shows removed lines');
+  assert.ok(lines.some(l => l.startsWith('+')), label + ' shows added lines');
+  assert.ok(!descendants(card).some(n => n.tag === 'summary' && n.textContent === 'Raw details'), label + ' does not fall back to Raw details');
+}
+assert.match(shapeCards[0].textContent, /\/one\.go/, 'the edits array names its file');
+assert.match(shapeCards[1].textContent, /\/two\.go/, 'the files array names the first file');
+assert.match(shapeCards[1].textContent, /\/three\.go/, 'and the second, rather than one caption for the whole call');
+assert.deepEqual(
+  descendants(shapeCards[1]).filter(n => n.tag === 'span' && /diff-line/.test(n.className)).map(n => n.textContent.trim()),
+  ['-e', '+f', '-g', '+h'],
+  'each file gets its own patch in order');
