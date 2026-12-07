@@ -19,9 +19,9 @@ import (
 	"time"
 )
 
-// GrepSpec is one bounded search. Empty Glob or Path means "everywhere in Dir",
+// ScanSpec is one bounded search. Empty Glob or Path means "everywhere in Dir",
 // and a negative Context means "the default number of context lines".
-type GrepSpec struct {
+type ScanSpec struct {
 	Pattern string
 	Glob    string
 	Path    string
@@ -31,9 +31,9 @@ type GrepSpec struct {
 	Timeout time.Duration
 }
 
-// GrepHit is one match: where it is, the matching line, and the context around
+// ScanHit is one match: where it is, the matching line, and the context around
 // it, already bounded.
-type GrepHit struct {
+type ScanHit struct {
 	File   string
 	Line   int
 	Text   string
@@ -41,11 +41,11 @@ type GrepHit struct {
 	After  []string
 }
 
-// GrepResult is the bounded answer. More reports that the limit cut the list, so
+// ScanResult is the bounded answer. More reports that the limit cut the list, so
 // an observation can say so instead of looking complete.
-type GrepResult struct {
+type ScanResult struct {
 	Program string // "rg" or "grep": which one actually ran
-	Hits    []GrepHit
+	Hits    []ScanHit
 	Files   int
 	More    bool
 }
@@ -53,65 +53,65 @@ type GrepResult struct {
 // Search bounds. A search that returns everything is not a search; the limits live
 // here rather than in the caller's discipline, which is the point of having a tool.
 const (
-	grepDefaultLimit   = 20
-	grepMaxLimit       = 100
-	grepDefaultContext = 2
-	grepMaxContext     = 10
-	grepDefaultTimeout = 30 * time.Second
+	scanDefaultLimit   = 20
+	scanMaxLimit       = 100
+	scanDefaultContext = 2
+	scanMaxContext     = 10
+	scanDefaultTimeout = 30 * time.Second
 )
 
-// grepBackend is the resolved program. Probing is done once: installing a
+// scanBackend is the resolved program. Probing is done once: installing a
 // searcher mid-session is not a case worth paying a LookPath per call for.
-type grepBackend struct {
+type scanBackend struct {
 	name string // "rg", "grep", or "" when neither is on PATH
 	path string
 }
 
 var (
-	grepOnce   sync.Once
-	grepPicked grepBackend
+	scanOnce   sync.Once
+	scanPicked scanBackend
 )
 
-// grepProgram resolves which searcher to use, preferring ripgrep: it honours
+// scanProgram resolves which searcher to use, preferring ripgrep: it honours
 // .gitignore, so a search in a repo does not wade through vendored code or build
 // output that the repository already declared uninteresting.
-func grepProgram() grepBackend {
-	grepOnce.Do(func() {
+func scanProgram() scanBackend {
+	scanOnce.Do(func() {
 		for _, candidate := range []string{"rg", "grep"} {
 			if path, err := exec.LookPath(candidate); err == nil {
-				grepPicked = grepBackend{name: candidate, path: path}
+				scanPicked = scanBackend{name: candidate, path: path}
 				return
 			}
 		}
 	})
-	return grepPicked
+	return scanPicked
 }
 
-// IsGrepAvailable reports whether a searcher exists, so a role can decide whether
+// IsScanAvailable reports whether a searcher exists, so a role can decide whether
 // to offer the tool at all rather than failing on first use.
-func IsGrepAvailable() bool { return grepProgram().name != "" }
+func IsScanAvailable() bool { return scanProgram().name != "" }
 
 // Search runs the resolved searcher with a fixed argv and parses its output into
 // bounded hits. No matches is not an error: it is an answer.
-func Grep(ctx context.Context, spec GrepSpec) (GrepResult, error) {
+func Scan(ctx context.Context, spec ScanSpec) (ScanResult, error) {
 	pattern := strings.TrimSpace(spec.Pattern)
 	if pattern == "" {
-		return GrepResult{}, errors.New(`search needs a "pattern"`)
+		return ScanResult{}, errors.New(`search needs a "pattern"`)
 	}
-	backend := grepProgram()
+	backend := scanProgram()
 	if backend.name == "" {
 		// Name the way out: the model can still search with execute, and saying how
 		// is more useful than refusing.
-		return GrepResult{}, errors.New("no searcher on this host: neither rg nor grep is on PATH. " +
+		return ScanResult{}, errors.New("no searcher on this host: neither rg nor grep is on PATH. " +
 			"Install ripgrep, or use execute with a bounded command (rg/grep -n -A2 …) instead")
 	}
 
 	limit := spec.Limit
 	switch {
 	case limit <= 0:
-		limit = grepDefaultLimit
-	case limit > grepMaxLimit:
-		limit = grepMaxLimit
+		limit = scanDefaultLimit
+	case limit > scanMaxLimit:
+		limit = scanMaxLimit
 	}
 	// Context is how many lines around each match. A negative value means the
 	// caller did not care, so the tool's default applies; an explicit 0 is a real
@@ -119,9 +119,9 @@ func Grep(ctx context.Context, spec GrepSpec) (GrepResult, error) {
 	lines := spec.Context
 	switch {
 	case lines < 0:
-		lines = grepDefaultContext
-	case lines > grepMaxContext:
-		lines = grepMaxContext
+		lines = scanDefaultContext
+	case lines > scanMaxContext:
+		lines = scanMaxContext
 	}
 
 	dir := spec.Dir
@@ -134,16 +134,16 @@ func Grep(ctx context.Context, spec GrepSpec) (GrepResult, error) {
 	}
 	timeout := spec.Timeout
 	if timeout <= 0 {
-		timeout = grepDefaultTimeout
+		timeout = scanDefaultTimeout
 	}
 
 	result, err := ExecuteArgv(ctx, ArgvSpec{
-		Argv:    grepArgv(backend.name, pattern, spec.Glob, target, lines),
+		Argv:    scanArgv(backend.name, pattern, spec.Glob, target, lines),
 		Dir:     dir,
 		Timeout: timeout,
 	}, nil)
 	if err != nil {
-		return GrepResult{}, err
+		return ScanResult{}, err
 	}
 	// rg and grep both answer 1 for "no matches": that is a result, not a failure.
 	if result.ExitCode != 0 && result.ExitCode != 1 {
@@ -151,20 +151,20 @@ func Grep(ctx context.Context, spec GrepSpec) (GrepResult, error) {
 		if trimmed == "" {
 			trimmed = "no output"
 		}
-		return GrepResult{}, fmt.Errorf("%s exited %d: %s", backend.name, result.ExitCode, clip(firstLine(trimmed), 300))
+		return ScanResult{}, fmt.Errorf("%s exited %d: %s", backend.name, result.ExitCode, clip(firstLine(trimmed), 300))
 	}
 
-	hits, more := parseGrepOutput(result.Output, limit)
+	hits, more := parseScanOutput(result.Output, limit)
 	files := make(map[string]bool, len(hits))
 	for _, hit := range hits {
 		files[hit.File] = true
 	}
-	return GrepResult{Program: backend.name, Hits: hits, Files: len(files), More: more}, nil
+	return ScanResult{Program: backend.name, Hits: hits, Files: len(files), More: more}, nil
 }
 
-// grepArgv builds the argv for one backend. Both get the pattern through `-e` so
+// scanArgv builds the argv for one backend. Both get the pattern through `-e` so
 // a pattern that begins with a dash is data, never a flag.
-func grepArgv(program, pattern, glob, target string, contextLines int) []string {
+func scanArgv(program, pattern, glob, target string, contextLines int) []string {
 	if program == "rg" {
 		argv := []string{"rg", "--line-number", "--with-filename", "--no-heading", "--color", "never", "--no-messages"}
 		if contextLines > 0 {
@@ -189,12 +189,12 @@ func grepArgv(program, pattern, glob, target string, contextLines int) []string 
 	return append(argv, "-e", pattern, "--", target)
 }
 
-// parseGrepOutput turns "file:line:text" matches and "file-line-text" context
+// parseScanOutput turns "file:line:text" matches and "file-line-text" context
 // lines into hits. It stops after limit matches, so a broad pattern costs bounded
 // work here even if the searcher printed far more.
-func parseGrepOutput(output string, limit int) ([]GrepHit, bool) {
+func parseScanOutput(output string, limit int) ([]ScanHit, bool) {
 	var (
-		hits    []GrepHit
+		hits    []ScanHit
 		current = -1     // index into hits of the match the context belongs to
 		pending []string // context lines seen before the next match
 		more    bool
@@ -207,7 +207,7 @@ func parseGrepOutput(output string, limit int) ([]GrepHit, bool) {
 			pending = nil
 			continue
 		}
-		file, num, text, isMatch, ok := splitGrepLine(line)
+		file, num, text, isMatch, ok := splitScanLine(line)
 		if !ok {
 			continue
 		}
@@ -219,22 +219,22 @@ func parseGrepOutput(output string, limit int) ([]GrepHit, bool) {
 			// Context lines for THIS match arrive before it, so they are attached
 			// here rather than being dropped; only the last MaxContext lines survive,
 			// which is exactly the window the searcher printed.
-			if len(pending) > grepMaxContext {
-				pending = pending[len(pending)-grepMaxContext:]
+			if len(pending) > scanMaxContext {
+				pending = pending[len(pending)-scanMaxContext:]
 			}
-			hits = append(hits, GrepHit{File: file, Line: num, Text: text, Before: pending})
+			hits = append(hits, ScanHit{File: file, Line: num, Text: text, Before: pending})
 			pending = nil
 			current = len(hits) - 1
 			continue
 		}
 		// A context line is either before the next match or after the last one.
 		if current >= 0 && num > hits[current].Line {
-			if len(hits[current].After) < grepMaxContext {
+			if len(hits[current].After) < scanMaxContext {
 				hits[current].After = append(hits[current].After, text)
 			}
 			continue
 		}
-		if len(pending) < grepMaxContext {
+		if len(pending) < scanMaxContext {
 			pending = append(pending, text)
 		} else {
 			pending = append(pending[1:], text)
@@ -243,11 +243,11 @@ func parseGrepOutput(output string, limit int) ([]GrepHit, bool) {
 	return hits, more
 }
 
-// splitGrepLine finds "file<sep>line<sep>text", where sep is ':' for a matching
+// splitScanLine finds "file<sep>line<sep>text", where sep is ':' for a matching
 // line and '-' for a context line. A file name may contain either character, so
 // the split is the first place where the same separator appears twice around a
 // number — not simply the first colon.
-func splitGrepLine(line string) (file string, num int, text string, isMatch bool, ok bool) {
+func splitScanLine(line string) (file string, num int, text string, isMatch bool, ok bool) {
 	for i := 0; i < len(line); i++ {
 		if line[i] != ':' && line[i] != '-' {
 			continue

@@ -13,14 +13,14 @@ import (
 // runs on a host without ripgrep, and a test cannot rely on the machine it happens
 // to execute on. Both must carry the pattern through `-e`, so a pattern beginning
 // with a dash is data rather than a flag.
-func TestGrepArgvForBothBackends(t *testing.T) {
-	rg := strings.Join(grepArgv("rg", "-x", "*.go", ".", 3), " ")
+func TestScanArgvForBothBackends(t *testing.T) {
+	rg := strings.Join(scanArgv("rg", "-x", "*.go", ".", 3), " ")
 	for _, want := range []string{"rg", "-C 3", "-g *.go", "-e -x", "-- ."} {
 		if !strings.Contains(rg, want) {
 			t.Errorf("rg argv is missing %q: %s", want, rg)
 		}
 	}
-	gnu := strings.Join(grepArgv("grep", "-x", "*.go", ".", 3), " ")
+	gnu := strings.Join(scanArgv("grep", "-x", "*.go", ".", 3), " ")
 	for _, want := range []string{"grep", "-rnE", "-C 3", "--include=*.go", "-e -x", "-- .", "--exclude-dir=node_modules"} {
 		if !strings.Contains(gnu, want) {
 			t.Errorf("grep argv is missing %q: %s", want, gnu)
@@ -32,7 +32,7 @@ func TestGrepArgvForBothBackends(t *testing.T) {
 // shape differ subtly from ripgrep's, and a parser that only ever saw rg breaks on
 // a host without it. This runs the real binary when there is one and skips
 // honestly when there is not.
-func TestGrepBackendOutputParses(t *testing.T) {
+func TestScanBackendOutputParses(t *testing.T) {
 	path, err := exec.LookPath("grep")
 	if err != nil {
 		t.Skip("no grep on this host")
@@ -46,7 +46,7 @@ func TestGrepBackendOutputParses(t *testing.T) {
 	}
 
 	res, err := ExecuteArgv(context.Background(), ArgvSpec{
-		Argv: grepArgv("grep", "needle", "*.go", ".", 1),
+		Argv: scanArgv("grep", "needle", "*.go", ".", 1),
 		Dir:  dir,
 	}, nil)
 	if err != nil {
@@ -55,7 +55,7 @@ func TestGrepBackendOutputParses(t *testing.T) {
 	if res.ExitCode == 1 {
 		t.Fatalf("grep found nothing; its argv or working directory is wrong")
 	}
-	hits, _ := parseGrepOutput(res.Output, 10)
+	hits, _ := parseScanOutput(res.Output, 10)
 	if len(hits) != 1 {
 		t.Fatalf("glob should have limited grep to one file, got %+v", hits)
 	}

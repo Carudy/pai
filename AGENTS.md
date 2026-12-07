@@ -132,18 +132,15 @@ HOME=/tmp/paihome /tmp/pai "list the current dir"
 
 ## Working method
 
-- **Locate before you read.** `rg -n <symbol>` to find the line, then `read` with
-  `offset`/`limit` — or `execute` a bounded `rg -n -A/-B` when you need the hits and
-  their context together. Do not dump a whole file "to be safe": it buries the
-  lines you need and spends the context you will want later. A `sed -n 1,200p` that
-  comes back truncated means you paid for a call and got half an answer.
-- **Read a function's callers before changing its signature.** One `rg -n` now
-  beats three failing builds later.
-- **Assert the behaviour, not the current shape.** A test that pins how today's
-  code happens to be factored fails on the next refactor and teaches nothing. If a
-  harness has no Markdown engine, assert the contract (which node renders the body),
-  not the HTML a full browser would produce.
-- **Finish with `make verify`.** Not a hand-assembled build/vet/test/harness set.
+Work habits that hold in every repository belong in a role's intro, not here; this
+section carries only what is specific to PAI's own tests and commands.
+
+- **Finish with `make verify`.** One command, and it is this repo's: do not
+  hand-assemble build/vet/fmt/test/harness. The per-change table above shows when a
+  narrower check is the better call.
+- **The Markdown harness has no engine.** `node internal/web/app_test.js` runs
+  without a DOM. A test that needs rendered HTML sets `PAI_WEB_JSDOM`; one that only
+  needs the contract asserts which node holds the body.
 
 ## Knowing what actually costs time
 
@@ -195,7 +192,7 @@ per finished call, so a slow session can be told apart from a slow model.
   ```
   execute      "df -h"
                or {"cmd": "df -h", "dir": "/var/log"}
-  grep         {"pattern":..., "glob":..., "context":..., "limit":..., "path":...}
+  scan         {"pattern":..., "glob":..., "context":..., "limit":..., "path":...}
                (only pattern required; runs rg, else grep, else says so)
   papersearch  {"source":..., "query":..., "limit":..., "year_from":..., "year_to":..., "sort":..., "match":..., "offset":...}
   mail         {"to":..., "text":...}

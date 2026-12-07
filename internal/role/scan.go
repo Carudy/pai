@@ -14,7 +14,7 @@ import (
 	"github.com/Carudy/pai/internal/tool"
 )
 
-type grepPayload struct {
+type scanPayload struct {
 	Pattern string `json:"pattern"`
 	Glob    string `json:"glob"`
 	Context *int   `json:"context"` // pointer: an explicit 0 means "no context"
@@ -22,8 +22,8 @@ type grepPayload struct {
 	Path    string `json:"path"`
 }
 
-func runGrep(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason string, payload json.RawMessage) (string, error) {
-	var p grepPayload
+func runScan(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason string, payload json.RawMessage) (string, error) {
+	var p scanPayload
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return "", fmt.Errorf("grep payload: %w", err)
 	}
@@ -41,7 +41,7 @@ func runGrep(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason st
 	}
 
 	rt.Observer.ToolCall(core.ToolCall{Name: "grep", Target: p.Glob, Detail: p.Pattern, Reason: reason, Trusted: true})
-	res, err := tool.Grep(ctx, tool.GrepSpec{
+	res, err := tool.Scan(ctx, tool.ScanSpec{
 		Pattern: p.Pattern,
 		Glob:    p.Glob,
 		Path:    p.Path,
@@ -58,13 +58,13 @@ func runGrep(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason st
 		return fmt.Sprintf("[grep result] 0 matches (searcher: %s)\nPATTERN: %s", res.Program, p.Pattern), nil
 	}
 	rt.Observer.ToolResult(core.ToolResult{OK: true, Message: fmt.Sprintf("%d match(es) in %d file(s)", len(res.Hits), res.Files)})
-	return renderGrep(res, p.Pattern), nil
+	return renderScan(res, p.Pattern), nil
 }
 
-// renderGrep is the observation the model reads: a header stating the bound, then
+// renderScan is the observation the model reads: a header stating the bound, then
 // one block per match. The `>` marker is the match itself, so the output stays
 // scannable when several blocks follow each other.
-func renderGrep(res tool.GrepResult, pattern string) string {
+func renderScan(res tool.ScanResult, pattern string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "[grep result] %d match(es) in %s (searcher: %s)\nPATTERN: %s",
 		len(res.Hits), pluralFiles(res.Files), res.Program, pattern)

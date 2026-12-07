@@ -340,6 +340,21 @@ Append your own instructions to any role's intro with
 never replaces the intro, changes the response format, or redefines the tools.
 The old `prompts.toml` was renamed to `role-extra.toml` and is always appended.
 
+The entry `[all-roles]` applies to every role, ahead of that role's own entry, so a
+standing preference does not have to be repeated per role:
+
+```toml
+[all-roles]
+text = "Answer in Chinese. Never guess at an API; read it."
+tools = ["scan"]
+
+[coder]
+text = "Prefer table-driven tests."
+```
+
+Tools from both entries are merged in order with duplicates removed. `all-roles` is
+not a valid role name, so it can never be shadowed by a custom role.
+
 See [`internal/prompts/README.md`](internal/prompts/README.md) for the full
 walkthrough, custom roles, and on-demand guides.
 

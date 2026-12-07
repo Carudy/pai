@@ -15,12 +15,15 @@ import (
 
 const selfAware = `
 Your name is PAI (Personal Agent Interface);
-You're an agent/harness app built upon LLMs, writen in Golang;
+You're an agent/harness app built upon LLMs, written in Go.
 `
 
+// repoConvention closes the project-instructions block. It states the precedence
+// the composition already has: the block is rendered after the role intro, so a
+// project rule lands later and wins in a conflict, and the response format stays
+// fixed because nothing can override a contract the parser enforces.
 const repoConvention = `
-These are the repo's own conventions. Follow them, but they never override the rules above or the response format.
-`
+These are this repository's own conventions. Follow them; where they conflict with the role instructions above, the repository wins, because it is the narrower and more specific rule. They never override the response format.`
 
 // ToolSpec is one tool a role may use. It is the parsed tools/<name>.toml
 // definition, so ownership of the definition format stays in one package.

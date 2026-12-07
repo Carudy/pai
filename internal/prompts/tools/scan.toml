@@ -1,4 +1,4 @@
-# Tool: grep
+# Tool: scan
 #
 #   name        identifier used in JSON responses and referenced by roles
 #   brief       one-line summary, rendered in the compact per-turn reminder
@@ -6,12 +6,14 @@
 #   schema      the shape of the tool's `payload`
 #   shape       one-line payload summary, rendered in the per-turn tail
 
-name        = "grep"
+name        = "scan"
 brief       = "find matches with their surrounding lines, in one call"
 shape       = "{\"pattern\": \"<regex>\", \"glob\": \"*.go\", \"context\": 2, \"limit\": 20, \"path\": \".\"}  (only pattern required)"
 description = '''
-Search file contents and get each match WITH its surrounding lines, in one call.
-This is the tool for "where is X and what does it look like".
+Scan file contents and get each match WITH its surrounding lines, in one call.
+This is the tool for "where is X and what does it look like". It is named `scan`
+and not `grep` on purpose: it is not the shell command, and its arguments are not
+shell arguments.
 
 It exists because the alternative is two calls and a shell: `rg -n 'X' | head` to
 locate, then `sed -n 200,260p` to read what the first call pointed at. Both of
@@ -38,7 +40,9 @@ and it may be long, ask for a larger `context` (e.g. 40) instead of following up
 with read — that is the call this tool is designed to replace.
 
 On a host with neither ripgrep nor grep this tool reports that and tells you the
-fallback; use `execute` with a bounded command in that case.
+fallback; use `execute` with a bounded command in that case. It prefers ripgrep
+because it honours `.gitignore`, so a scan in a repo does not wade through vendored
+code or build output.
 '''
 schema = '''
 {

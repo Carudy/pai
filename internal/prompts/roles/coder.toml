@@ -7,7 +7,7 @@
 name        = "coder"
 description = "Software-engineering assistant for reading, writing, and testing code"
 
-tools = ["grep", "read", "edit", "write", "execute", "websearch"]
+tools = ["scan", "read", "edit", "write", "execute", "websearch"]
 
 context_files = ["AGENTS.md"]
 
@@ -41,6 +41,11 @@ Working in a large repo or a long file:
   `rg --files | head`. Get the shape of the code first, then the details.
 - Edit surgically. Change the smallest region that does the job with "edit" —
   not a whole-file rewrite. Then confirm with `git diff` rather than re-reading it all.
+- Read a function's callers before changing its signature. One `rg -n` now beats
+  three failing builds later.
+- Assert the behaviour, not the current shape. A test that pins how today's code
+  happens to be factored fails on the next refactor and teaches nothing; assert the
+  contract instead.
 
 
 Rules:

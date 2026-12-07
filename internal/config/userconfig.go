@@ -78,6 +78,48 @@ type roleExtra struct {
 	Tools []string `toml:"tools"`
 }
 
+// allRolesKey is the reserved entry applied to every role.
+//
+// A user's standing preferences (how to answer, what to check before finishing)
+// are not about one role, and repeating them under each role name drifts the moment
+// a new role is added. The key is deliberately not a valid role name: role files are
+// <name>.toml and this one has a hyphen, so it can never be shadowed by a custom
+// role that happens to be called "all roles".
+const allRolesKey = "all-roles"
+
+// mergeRoleExtra joins the all-roles entry with the role's own, all-roles first so
+// a role can still refine or restate what the general entry said. Tools are
+// de-duplicated in order; a repeated name would otherwise render twice in the tail.
+func mergeRoleExtra(all, own roleExtra) roleExtra {
+	out := roleExtra{Text: joinExtra(all.Text, own.Text)}
+	seen := make(map[string]bool, len(all.Tools)+len(own.Tools))
+	for _, group := range [][]string{all.Tools, own.Tools} {
+		for _, name := range group {
+			if !seen[name] {
+				seen[name] = true
+				out.Tools = append(out.Tools, name)
+			}
+		}
+	}
+	return out
+}
+
+// joinExtra keeps each section separately marked so a reader can tell the general
+// preferences from the role's own words; concatenating them would read as one
+// contradictory paragraph.
+func joinExtra(all, own string) string {
+	all, own = strings.TrimSpace(all), strings.TrimSpace(own)
+	switch {
+	case all == "" && own == "":
+		return ""
+	case all == "":
+		return own
+	case own == "":
+		return all
+	}
+	return all + "\n\n" + own
+}
+
 // LoadRoleExtra reads ~/.config/pai/role-extra.toml and returns the extra intro
 // text for roleName (empty when unset). The text is appended to the role's intro.
 func LoadRoleExtra(roleName string) (string, error) {
@@ -106,7 +148,7 @@ func LoadRoleExtraEntry(roleName string) (string, []string, error) {
 	if err := toml.Unmarshal(data, &entries); err != nil {
 		return "", nil, fmt.Errorf("failed to parse %s: %w", path, err)
 	}
-	entry := entries[roleName]
+	entry := mergeRoleExtra(entries[allRolesKey], entries[roleName])
 	return entry.Text, entry.Tools, nil
 }
 
