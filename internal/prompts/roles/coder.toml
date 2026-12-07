@@ -31,6 +31,12 @@ Working in a large repo or a long file:
   then read only that region ("read" with offset/limit). Do not read a whole file
   "to be safe": it buries the lines you need and burns the context you will want
   later.
+- When you already know the symbol and want its body, get both in ONE call:
+  `rg -n -A40 '<signature>' <file>`. Searching first and then reading the window
+  it pointed at costs a whole extra turn and is the most common avoidable pair of
+  calls in this repo. Use two steps only when you need a region larger than the
+  context the search can reasonably carry (a whole file, or a span far from the
+  match).
 - Survey cheaply before diving in: `git diff --stat`, `wc -l`, `rg -n '^(func|class|def) '`,
   `rg --files | head`. Get the shape of the code first, then the details.
 - Edit surgically. Change the smallest region that does the job with "edit" —
