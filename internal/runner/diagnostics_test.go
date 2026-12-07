@@ -2,11 +2,13 @@ package runner
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Carudy/pai/internal/config"
+	"github.com/Carudy/pai/internal/core"
 )
 
 // drainDiagnostics reads what a probe pass produced. Activations are
@@ -140,5 +142,56 @@ func TestDiagnosticsCloseWithManager(t *testing.T) {
 	m.Close()
 	if _, ok := <-ch; ok {
 		t.Fatal("diagnostics channel stayed open after Close")
+	}
+}
+
+// A long turn has to be visible while it happens. One session's 35 instructions
+// put 82% of their rounds into 13 of them, and nothing in the harness said so:
+// the cost was invisible until the transcript was exported and counted.
+func TestLongTurnIsReportedOnce(t *testing.T) {
+	m := New(context.Background(), &fakeBackend{}, 1)
+	defer m.Close()
+	ch, unsubscribe, err := m.SubscribeDiagnostics()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
+
+	ctx, cancel := context.WithCancel(m.ctx)
+	defer cancel()
+	w := &worker{m: m, name: "long", ctx: ctx, cancel: cancel, state: "busy", phase: "waiting_model", subs: make(map[chan Event]struct{})}
+	m.entries[w.name] = w
+
+	for i := 1; i < longTurnRounds; i++ {
+		w.Usage(core.Usage{})
+	}
+	if got := drainDiagnostics(ch); len(got) != 0 {
+		t.Fatalf("a short turn reported a diagnostic: %+v", got)
+	}
+
+	w.Usage(core.Usage{}) // the round that crosses the threshold
+	got := drainDiagnostics(ch)
+	d := findDiagnostic(got, func(d Diagnostic) bool { return d.Kind == "turn" })
+	if d == nil || d.Outcome != "long" {
+		t.Fatalf("no long-turn diagnostic in %+v", got)
+	}
+	if want := strconv.Itoa(longTurnRounds); d.Detail != want {
+		t.Fatalf("detail = %q, want the round count %q", d.Detail, want)
+	}
+
+	// Once per turn, not once per round: a line every round would bury the log.
+	w.Usage(core.Usage{})
+	if got := drainDiagnostics(ch); len(got) != 0 {
+		t.Fatalf("the warning repeated: %+v", got)
+	}
+
+	// A new instruction starts a new count, so the next long turn is reported too.
+	w.User("do something else")
+	drainDiagnostics(ch)
+	for i := 0; i < longTurnRounds; i++ {
+		w.Usage(core.Usage{})
+	}
+	if findDiagnostic(drainDiagnostics(ch), func(d Diagnostic) bool { return d.Kind == "turn" }) == nil {
+		t.Fatal("a second long turn was not reported")
 	}
 }

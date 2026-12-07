@@ -36,6 +36,8 @@ type worker struct {
 	usage         core.Usage
 	totalUsage    core.Usage
 	usageCalls    int
+	rounds        int // model replies since the current instruction arrived
+	longWarned    bool
 	contextTokens int      // compaction trigger from config; 0 = disabled
 	cfgTrusted    []string // config trusted_cmds as of the last prepare, for the probe gate
 	activeTool    *core.ToolCall
@@ -389,8 +391,24 @@ func (w *worker) modelPhase(kind string, data any) {
 	w.emitLocked(kind, data)
 }
 func (w *worker) AskEvent(s string) { w.emit("ask", s) }
-func (w *worker) User(s string)     { w.emit("user", s) }
-func (w *worker) Session(s string)  { w.emit("session", s) }
+func (w *worker) User(s string) {
+	w.m.mu.Lock()
+	// A new instruction starts a new turn, so the round count is per instruction,
+	// not per session: it answers "is this one taking too long", not "how much
+	// has this session cost".
+	w.rounds = 0
+	w.longWarned = false
+	w.m.mu.Unlock()
+	w.emit("user", s)
+}
+
+// longTurnRounds is where a turn is reported as long. One session measured here
+// spent 82% of its rounds in 13 of 35 instructions, and nothing in the harness
+// noticed while it happened; a diagnostic line is the cheapest way to see which
+// instructions do that without changing how the loop behaves.
+const longTurnRounds = 25
+
+func (w *worker) Session(s string) { w.emit("session", s) }
 func (w *worker) Reasoning(s string) {
 	w.m.mu.Lock()
 	defer w.m.mu.Unlock()
@@ -418,6 +436,12 @@ func (w *worker) Usage(u core.Usage) {
 	w.totalUsage.Total += u.Total
 	w.totalUsage.Cached += u.Cached
 	w.usageCalls++
+	w.rounds++
+	if w.rounds >= longTurnRounds && !w.longWarned {
+		w.longWarned = true
+		w.m.diagLocked(Diagnostic{Session: w.name, Kind: "turn", Subject: "rounds", Outcome: "long",
+			Detail: fmt.Sprintf("%d", w.rounds)})
+	}
 	if w.activeTool == nil {
 		w.phase = "waiting_model"
 	}

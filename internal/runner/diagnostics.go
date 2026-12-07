@@ -9,9 +9,10 @@ import "time"
 type Diagnostic struct {
 	Time    time.Time `json:"time"`
 	Session string    `json:"session,omitempty"`
-	Kind    string    `json:"kind"` // watcher | activation | event | service | model | tool | group | mail | board | notice | error
+	Kind    string    `json:"kind"` // watcher | activation | event | service | model | tool | turn | group | mail | board | notice | error
 	// For Kind "tool" the Subject is the tool's name, Outcome is ok/failed/skipped,
-	// and Detail is how long it held the step.
+	// and Detail is how long it held the step. For Kind "turn" the Outcome is
+	// "long" and the Detail is the round count, reported once per instruction.
 	Subject string    `json:"subject,omitempty"` // the watcher or model the fact is about, when it has one
 	Outcome string    `json:"outcome,omitempty"` // fired, quiet, failed, skipped, granted, …
 	Detail  string    `json:"detail,omitempty"`  // what happened; the adapter collapses it to one line
