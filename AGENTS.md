@@ -101,9 +101,14 @@ what was checked and what remains unverified.
 
 ### Live smoke test
 
-Useful for prompt/protocol changes, not required for small fixes, styling, or
-docs. Run it only with an isolated environment and approved credentials, and
-never let it touch your real config:
+`make smoke` is the automated form: it builds the binary, runs one instruction in
+an isolated `HOME`, and checks the text a reader sees - no leftover tool name, no Go
+struct in a status line, no bare "no output" error. Several bugs in the 0.9.8 round
+passed every unit test, because the suite asserts behaviour and those were literals.
+It needs a configured provider and spends one model call, so it is not part of
+`make verify`.
+
+To drive a prompt or protocol change by hand instead, follow the same shape:
 
 ```bash
 mkdir -p /tmp/paihome/.config/pai

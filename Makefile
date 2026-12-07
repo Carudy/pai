@@ -3,7 +3,7 @@ LDFLAGS := -s -w
 # Where `make local` installs the built binary.
 BINDIR  ?= $(HOME)/.local/bin
 
-.PHONY: build install local test fmt vet deps clean verify verify-js
+.PHONY: build install local test fmt vet deps clean verify verify-js smoke
 
 # SQLite session backend (pure Go, cgo-free).
 build:
@@ -18,6 +18,15 @@ verify:
 
 verify-js:
 	PAI_WEB_JSDOM="$${PAI_WEB_JSDOM:?set PAI_WEB_JSDOM to an external jsdom module path}" ./scripts/verify.sh
+
+# smoke runs the built binary through one real instruction in an isolated HOME and
+# checks the text a reader sees: no leftover tool name, no Go struct in a status
+# line, no bare "no output" error. Several bugs in the 0.9.8 round passed every unit
+# test, because the suite asserts behaviour and those were literals.
+#
+# Not part of verify: it needs a provider and spends one model call.
+smoke:
+	./scripts/smoke.sh
 
 install:
 	go install -ldflags="$(LDFLAGS)" ./cmd/pai

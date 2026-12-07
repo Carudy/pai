@@ -610,3 +610,35 @@ func TestRunReadSeveralPaths(t *testing.T) {
 		t.Fatal("a list with a missing file succeeded")
 	}
 }
+
+// Deleting the last line leaves FirstLine past the surviving content. Returning
+// nothing told the model "changed line 4" beside "3 lines", which it resolves by
+// reading the file again — the round trip the region exists to save.
+func TestRunEditReportsRegionWhenDeletingAtTheEnd(t *testing.T) {
+	path := writeTemp(t, "one\ntwo\nthree\n")
+	out, err := runEdit(context.Background(), &config.UserConfig{}, testEditRuntime(true), "r",
+		editPayloadJSON(t, editPayload{Path: path, OldString: "three\n", NewString: ""}))
+	if err != nil {
+		t.Fatalf("runEdit: %v", err)
+	}
+	if !strings.Contains(out, "CHANGED:") {
+		t.Fatalf("deleting the last line produced no region:\n%s", out)
+	}
+	if !strings.Contains(out, ">     2\ttwo") {
+		t.Errorf("the region should end at the last surviving line:\n%s", out)
+	}
+}
+
+// Emptying a file is the other end of the same edge: there is no line to window,
+// so the observation says the file is empty rather than saying nothing.
+func TestRunEditReportsAnEmptiedFile(t *testing.T) {
+	path := writeTemp(t, "only\n")
+	out, err := runEdit(context.Background(), &config.UserConfig{}, testEditRuntime(true), "r",
+		editPayloadJSON(t, editPayload{Path: path, OldString: "only\n", NewString: ""}))
+	if err != nil {
+		t.Fatalf("runEdit: %v", err)
+	}
+	if !strings.Contains(out, "now empty") {
+		t.Errorf("emptying a file should say so:\n%s", out)
+	}
+}

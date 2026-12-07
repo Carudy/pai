@@ -657,9 +657,17 @@ func changedRegion(content string, firstLine, context int) string {
 	if n := len(lines); n > 0 && lines[n-1] == "" {
 		lines = lines[:n-1]
 	}
-	if firstLine > len(lines) {
-		return ""
+	if len(lines) == 0 {
+		// Deleting the file's only content leaves nothing to window. Say so: the
+		// header still reports the line count, and silence next to "LINES: 0" is a
+		// puzzle the model resolves by reading the file again.
+		return "CHANGED: the file is now empty"
 	}
+	// Deleting at the end of a file leaves FirstLine past the last surviving line.
+	// Clamp instead of giving up: returning nothing showed the model "changed line
+	// 151" beside "150 lines", which reads as a contradiction and sends it back to
+	// read the file — the very round trip this window exists to save.
+	firstLine = min(firstLine, len(lines))
 	start := max(1, firstLine-context)
 	end := min(len(lines), firstLine+context)
 	var b strings.Builder
