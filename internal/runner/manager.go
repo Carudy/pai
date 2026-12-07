@@ -760,7 +760,14 @@ func (m *Manager) SetWorkingDir(name, cwd string) error {
 }
 
 // Rename retires the idle runtime before renaming the session, so no live worker
-// keeps serving under the old name, and drops the now-orphaned entry.
+// keeps serving under the old name, and moves every cached name-keyed entry to the
+// new one: the manager reads a service's kind, identity, spec, and stopped state by
+// name, so a rename that only changed the store would leave start/stop answering
+// ErrNotFound for both names.
+//
+// Membership is deliberately unaffected. Groups, mail, and the board address a
+// session by its immutable id, so a renamed member keeps its place, its mail, and
+// its tasks.
 func (m *Manager) Rename(name, newName string) error {
 	b, ok := m.backend.(RenameBackend)
 	if !ok {
@@ -771,13 +778,44 @@ func (m *Manager) Rename(name, newName string) error {
 		return err
 	}
 	defer finish()
+
+	// A rename changes every name-keyed piece of state the manager caches, and
+	// none of the identity: group membership, mail routing, and the board address
+	// a session by its immutable id, so a renamed member is still that member.
+	//
+	// The scheduler moves first. It is the one step that can refuse mid-flight,
+	// and doing it before the store means a refusal leaves both unchanged.
+	if !m.scheduler.Rename(name, newName) {
+		return fmt.Errorf("%w: this service is running an activation; wait for it to finish", ErrBusy)
+	}
 	if err := b.Rename(name, newName); err != nil {
+		m.scheduler.Rename(newName, name)
 		return err
 	}
 	m.clearFailureLocked(name)
 	m.clearFailureLocked(newName)
 	delete(m.entries, name)
 	delete(m.trustAll, name)
+	// These three are what start/stop reads. Without moving them the service is
+	// still listed but answers to a name the store no longer has: StartService on
+	// either name returns ErrNotFound, which is what a renamed group member looked
+	// like from the group panel.
+	if m.serviceNames[name] {
+		delete(m.serviceNames, name)
+		m.serviceNames[newName] = true
+	}
+	if id, ok := m.sessionIDs[name]; ok {
+		delete(m.sessionIDs, name)
+		m.sessionIDs[newName] = id
+	}
+	if spec, ok := m.serviceSpecs[name]; ok {
+		delete(m.serviceSpecs, name)
+		m.serviceSpecs[newName] = spec
+	}
+	if m.stoppedServices[name] {
+		delete(m.stoppedServices, name)
+		m.stoppedServices[newName] = true
+	}
 	return nil
 }
 

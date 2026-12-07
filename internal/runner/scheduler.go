@@ -98,6 +98,29 @@ func (s *Scheduler) Unregister(name string) {
 	s.signal()
 }
 
+// Rename moves a service's timer state to a new name, so a rename does not leave
+// the scheduler waking a name that no longer exists. It refuses while an
+// activation is running or queued: that activation is mid-flight under the old
+// name, and the end of it would be routed back by name.
+//
+// The caller moves the scheduler first and the store second, so a refused rename
+// leaves both unchanged; a store failure afterwards renames back.
+func (s *Scheduler) Rename(oldName, newName string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.sessions[oldName]
+	if st == nil {
+		return true // not scheduled (stopped): nothing to move
+	}
+	if st.running || st.ready {
+		return false
+	}
+	delete(s.sessions, oldName)
+	st.name = newName
+	s.sessions[newName] = st
+	return true
+}
+
 // SetNext updates a registered service's next timer wake without waking it.
 func (s *Scheduler) SetNext(name string, next *time.Time) {
 	s.mu.Lock()
