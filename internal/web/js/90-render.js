@@ -61,7 +61,7 @@ function markdownFallback(why) {
   markdownWarned = true;
   console.warn('Markdown rendering fell back to plain text: ' + why);
 }
-const icons = {execute:'💻', remote:'🔐', read:'📖', write:'✍️', edit:'📝', websearch:'🔎', papersearch:'🧑‍🎓', mail:'✉️'};
+const icons = {execute:'💻', remote:'🔐', read:'📖', write:'✍️', edit:'📝', scan:'🔍', websearch:'🔎', papersearch:'🧑‍🎓', mail:'✉️'};
 // A read call reports its line window on the path ("main.go 100:249") rather than
 // as a separate offset and limit row, matching how a reader thinks about a range.
 function readPayload(node, value) {
