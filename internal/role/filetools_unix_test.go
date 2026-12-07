@@ -24,7 +24,7 @@ func TestRunReadRejectsFIFOReplacementDuringApproval(t *testing.T) {
 			t.Fatal(err)
 		}
 	}}
-	raw, _ := json.Marshal(readPayload{Path: path})
+	raw, _ := json.Marshal(readPayload{Path: onePath(path)})
 	out, err := runRead(context.Background(), &config.UserConfig{ConfirmRead: true}, rt, "", raw)
 	if err == nil || !strings.Contains(err.Error(), "changed during approval") {
 		t.Fatalf("out=%q err=%v", out, err)

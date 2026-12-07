@@ -35,7 +35,7 @@ func TestRuntimeWorkspaceFiles(t *testing.T) {
 			if _, err := runWrite(context.Background(), cfg, rt, "", payload); err != nil {
 				t.Fatal(err)
 			}
-			payload, _ = json.Marshal(readPayload{Path: "file"})
+			payload, _ = json.Marshal(readPayload{Path: onePath("file")})
 			out, err := runRead(context.Background(), cfg, rt, "", payload)
 			if err != nil || !strings.Contains(out, content) {
 				t.Fatalf("read=%q err=%v", out, err)

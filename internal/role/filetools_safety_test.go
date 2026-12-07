@@ -108,7 +108,7 @@ func TestRunReadTrustUsesPinnedTarget(t *testing.T) {
 		}
 	}}
 	rt := &Runtime{Observer: observer, Prompter: stubPrompter{ok: false}}
-	raw, _ := json.Marshal(readPayload{Path: link})
+	raw, _ := json.Marshal(readPayload{Path: onePath(link)})
 	out, err := runRead(context.Background(), &config.UserConfig{ConfirmRead: true, TrustedPaths: []string{safe}}, rt, "", raw)
 	if err == nil || strings.Contains(out, "private secret") {
 		t.Fatalf("retargeted read leaked: out=%q err=%v", out, err)
@@ -238,7 +238,7 @@ func TestFilePayloadMissingFieldsCannotDelete(t *testing.T) {
 func TestRunReadBudgetContinuation(t *testing.T) {
 	path := writeTemp(t, "first\nsecond\nthird\n")
 	cfg := &config.UserConfig{Context: config.ContextConfig{ExecLimit: 13}}
-	raw, _ := json.Marshal(readPayload{Path: path})
+	raw, _ := json.Marshal(readPayload{Path: onePath(path)})
 	out, err := runRead(context.Background(), cfg, testEditRuntime(true), "", raw)
 	if err != nil {
 		t.Fatal(err)
@@ -255,7 +255,7 @@ func TestRunReadEmptyAndOutOfRange(t *testing.T) {
 		ok      bool
 	}{{"", 1, true}, {"a\n", 3, false}} {
 		path := writeTemp(t, tc.content)
-		raw, _ := json.Marshal(readPayload{Path: path, Offset: tc.offset})
+		raw, _ := json.Marshal(readPayload{Path: onePath(path), Offset: tc.offset})
 		out, err := runRead(context.Background(), &config.UserConfig{}, testEditRuntime(true), "", raw)
 		if (err == nil) != tc.ok {
 			t.Fatalf("out=%q err=%v", out, err)

@@ -29,10 +29,43 @@ func (rt *Runtime) resolvePath(path string) string {
 
 const defaultReadLimit = 2000
 
+// pathField is one path or a list of them.
+//
+// Reading several files at once is ordinary (the shell idiom is `cat a; cat b`),
+// and a second key for it would be the kind of "which shape is this" mistake that
+// edit's three forms already cost. So the one field takes either form.
+type pathField struct{ List []string }
+
+func (p *pathField) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) > 0 && trimmed[0] == '[' {
+		return json.Unmarshal(trimmed, &p.List)
+	}
+	var one string
+	if err := json.Unmarshal(trimmed, &one); err != nil {
+		return err
+	}
+	p.List = []string{one}
+	return nil
+}
+
+// MarshalJSON keeps the wire form the field accepted: one path stays a bare
+// string, because a tool result or a diagnostic that showed `{"List":[…]}` would
+// be describing the Go type instead of the payload.
+func (p pathField) MarshalJSON() ([]byte, error) {
+	if len(p.List) == 1 {
+		return json.Marshal(p.List[0])
+	}
+	return json.Marshal(p.List)
+}
+
+// onePath builds a single-entry field, for callers that know they have one.
+func onePath(path string) pathField { return pathField{List: []string{path}} }
+
 type readPayload struct {
-	Path   string `json:"path"`
-	Offset int    `json:"offset"`
-	Limit  int    `json:"limit"`
+	Path   pathField `json:"path"`
+	Offset int       `json:"offset"`
+	Limit  int       `json:"limit"`
 }
 
 type editPayload struct {
@@ -64,6 +97,43 @@ type writePayload struct {
 	Content string `json:"content"`
 }
 
+// envelopeKeys are the fields that belong beside "payload" in the reply, not
+// inside it. A model that nests one of them is not guessing at the tool's shape;
+// it is confusing the two levels, and naming that is the whole fix.
+var envelopeKeys = map[string]string{
+	"action":   "action belongs at the top level of the reply, not inside payload",
+	"toolname": "toolname belongs at the top level of the reply, not inside payload",
+	"reason":   "reason belongs at the top level of the reply, not inside payload",
+	"calls":    "calls belongs at the top level of the reply, not inside payload",
+}
+
+// payloadHint turns a decode failure into something the next reply can act on.
+//
+// Two mistakes account for most rejected file-tool calls, and both are invisible
+// in a bare "unknown field" / "missing required field": putting an envelope key
+// inside the payload, and sending a nested shape without the outer key it needs.
+// The message therefore carries the shape to send, not just the field it disliked.
+func payloadHint(tool string, fields map[string]json.RawMessage, err error) error {
+	for key, hint := range envelopeKeys {
+		if _, ok := fields[key]; ok {
+			return fmt.Errorf("%w (%s)", err, hint)
+		}
+	}
+	if shapes := payloadShapes[tool]; shapes != "" {
+		return fmt.Errorf("%w — %s takes %s", err, tool, shapes)
+	}
+	return err
+}
+
+// payloadShapes is the one-line remedy quoted on a rejected file-tool payload.
+// Kept beside the decoders rather than only in the TOML because the model that
+// just failed is reading an error string, not the tool's description.
+var payloadShapes = map[string]string{
+	"read":  `{"path": "<file>", "offset": <n>, "limit": <n>}`,
+	"write": `{"path": "<file>", "content": "<exact bytes>"}`,
+	"edit":  `{"path": "<file>", "old_string": "...", "new_string": "..."}` + ` — or ` + `{"path": "<file>", "edits": [{"old_string": "...", "new_string": "..."}]}` + ` — or ` + `{"files": [{"path": "<file>", "edits": [...]}]}`,
+}
+
 // Missing replacement/content fields must not silently become empty strings:
 // an explicit empty string is a deletion/empty file, a typo is not.
 func decodeFilePayload(payload json.RawMessage, target any, required ...string) (map[string]json.RawMessage, error) {
@@ -77,13 +147,13 @@ func decodeFilePayload(payload json.RawMessage, target any, required ...string) 
 	for _, key := range required {
 		value, ok := fields[key]
 		if !ok || bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return nil, fmt.Errorf("missing required field %q", key)
+			return fields, fmt.Errorf("missing required field %q", key)
 		}
 	}
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
-		return nil, err
+		return fields, err
 	}
 	return fields, nil
 }
@@ -93,19 +163,42 @@ func runRead(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason st
 	// A bare string is the path, the same courtesy execute gives a bare command:
 	// the common call needs no braces, so it costs no escaping mistakes.
 	if trimmed := bytes.TrimSpace(payload); len(trimmed) > 0 && trimmed[0] == '"' {
-		if err := json.Unmarshal(trimmed, &p.Path); err != nil {
+		var one string
+		if err := json.Unmarshal(trimmed, &one); err != nil {
 			return "", fmt.Errorf("read payload: %w", err)
 		}
-	} else if _, err := decodeFilePayload(payload, &p, "path"); err != nil {
-		return "", fmt.Errorf("read payload: %w", err)
-	}
-	if strings.TrimSpace(p.Path) == "" {
-		return "", fmt.Errorf("read requires a non-empty path")
+		p.Path = onePath(one)
+	} else if fields, err := decodeFilePayload(payload, &p, "path"); err != nil {
+		return "", fmt.Errorf("read payload: %w", payloadHint("read", fields, err))
 	}
 	if p.Offset < 0 || p.Limit < 0 {
 		return "", fmt.Errorf("read offset and limit must not be negative")
 	}
-	p.Path = rt.resolvePath(p.Path)
+	if len(p.Path.List) == 0 {
+		return "", fmt.Errorf("read requires a non-empty path")
+	}
+	// Several files are one call but several observations, each with its own
+	// approval and identity check: the point is the round saved, not a weaker
+	// check on any single file.
+	parts := make([]string, 0, len(p.Path.List))
+	for _, path := range p.Path.List {
+		out, err := readOne(ctx, cfg, rt, reason, path, p.Offset, p.Limit)
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, out)
+	}
+	return strings.Join(parts, "\n\n"), nil
+}
+
+// readOne is one file's read: resolve, approve, pin, window. Split out because a
+// list of files must not weaken any of those steps for the files in it.
+func readOne(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason, path string, offset, limit int) (string, error) {
+	p := readPayload{Path: onePath(path), Offset: offset, Limit: limit}
+	if strings.TrimSpace(path) == "" {
+		return "", fmt.Errorf("read requires a non-empty path")
+	}
+	p.Path = onePath(rt.resolvePath(path))
 	if p.Offset == 0 {
 		p.Offset = 1
 	}
@@ -113,10 +206,11 @@ func runRead(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason st
 		p.Limit = defaultReadLimit
 	}
 	p.Limit = min(p.Limit, defaultReadLimit)
+	path = p.Path.List[0]
 	announced := false
 	fail := func(err error) (string, error) {
 		if !announced {
-			rt.Observer.ToolCall(core.ToolCall{Name: "read", Target: p.Path, Reason: reason})
+			rt.Observer.ToolCall(core.ToolCall{Name: "read", Target: path, Reason: reason})
 		}
 		rt.Observer.ToolResult(core.ToolResult{Message: err.Error()})
 		return "", err
@@ -126,66 +220,66 @@ func runRead(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason st
 	}
 	// Pin the resolved name before approval so a symlink retarget cannot change
 	// which file the user authorized. Reads may follow links; mutations do not.
-	resolved, err := filepath.EvalSymlinks(p.Path)
+	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return fail(fmt.Errorf("read %s: %w", p.Path, err))
+		return fail(fmt.Errorf("read %s: %w", path, err))
 	}
 	info, err := os.Stat(resolved)
 	if err != nil {
-		return fail(fmt.Errorf("read %s: %w", p.Path, err))
+		return fail(fmt.Errorf("read %s: %w", path, err))
 	}
 	if !info.Mode().IsRegular() {
-		return fail(fmt.Errorf("read %s: text tools require a regular file", p.Path))
+		return fail(fmt.Errorf("read %s: text tools require a regular file", path))
 	}
 	trusted := tool.IsTrustedPathAt(resolved, rt.trustedPaths(cfg), rt.WorkingDir)
-	rt.Observer.ToolCall(core.ToolCall{Name: "read", Target: p.Path, Detail: fmt.Sprintf("from line %d, up to %d lines", p.Offset, p.Limit), Reason: reason, Trusted: trusted})
+	rt.Observer.ToolCall(core.ToolCall{Name: "read", Target: path, Detail: fmt.Sprintf("from line %d, up to %d lines", p.Offset, p.Limit), Reason: reason, Trusted: trusted})
 	announced = true
 	if cfg.ConfirmRead && !trusted {
-		ok, err := rt.Prompter.Confirm(fmt.Sprintf("Read %s?", p.Path))
+		ok, err := rt.Prompter.Confirm(fmt.Sprintf("Read %s?", path))
 		if err != nil {
 			return fail(fmt.Errorf("user interaction error: %w", err))
 		}
 		if !ok {
 			rt.Observer.ToolResult(core.ToolResult{Skipped: true, Message: "Skipped"})
-			return fmt.Sprintf("[read skipped]\nFILE: %s\nUSER DECLINED: the file was not read.", p.Path), nil
+			return fmt.Sprintf("[read skipped]\nFILE: %s\nUSER DECLINED: the file was not read.", path), nil
 		}
 	}
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
-	latest, err := filepath.EvalSymlinks(p.Path)
+	latest, err := filepath.EvalSymlinks(path)
 	if err != nil || latest != resolved {
-		return fail(fmt.Errorf("read %s: path changed during approval; retry the read", p.Path))
+		return fail(fmt.Errorf("read %s: path changed during approval; retry the read", path))
 	}
 	current, err := os.Lstat(resolved)
 	if err != nil || !current.Mode().IsRegular() || !os.SameFile(info, current) {
-		return fail(fmt.Errorf("read %s: file changed during approval; retry the read", p.Path))
+		return fail(fmt.Errorf("read %s: file changed during approval; retry the read", path))
 	}
 	f, err := os.Open(resolved)
 	if err != nil {
-		return fail(fmt.Errorf("read %s: %w", p.Path, err))
+		return fail(fmt.Errorf("read %s: %w", path, err))
 	}
 	defer f.Close()
 	opened, err := f.Stat()
 	if err != nil {
-		return fail(fmt.Errorf("read %s: %w", p.Path, err))
+		return fail(fmt.Errorf("read %s: %w", path, err))
 	}
 	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
-		return fail(fmt.Errorf("read %s: file changed during approval; retry the read", p.Path))
+		return fail(fmt.Errorf("read %s: file changed during approval; retry the read", path))
 	}
 	window, err := readTextWindow(ctx, f, p.Offset, p.Limit, cfg.Context.ExecLimit)
 	if err != nil {
-		return fail(fmt.Errorf("read %s: %w", p.Path, err))
+		return fail(fmt.Errorf("read %s: %w", path, err))
 	}
 	if window.EOF && window.Scanned == 0 {
 		rt.Observer.ToolResult(core.ToolResult{OK: true, Message: "read empty file"})
-		return fmt.Sprintf("[read result]\nFILE: %s\n(empty file)", p.Path), nil
+		return fmt.Sprintf("[read result]\nFILE: %s\n(empty file)", path), nil
 	}
 	if window.Included == 0 && window.OversizeLine == 0 {
 		return fail(fmt.Errorf("read offset %d is beyond end of file (%d lines)", p.Offset, window.Scanned))
 	}
 	var header strings.Builder
-	fmt.Fprintf(&header, "FILE: %s\n", p.Path)
+	fmt.Fprintf(&header, "FILE: %s\n", path)
 	if window.OversizeLine > 0 {
 		fmt.Fprintf(&header, "Line %d exceeds the numbered-read byte budget; no partial line was returned. Use execute for a bounded, targeted extraction of that line, or increase context.exec_limit.", window.OversizeLine)
 	} else {
@@ -214,7 +308,14 @@ func runEdit(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason st
 	var p editPayload
 	fields, err := decodeFilePayload(payload, &p, "path")
 	if err != nil {
-		return "", fmt.Errorf("edit payload: %w", err)
+		// A payload with "edits" but no "path" is a single-file entry addressed
+		// without its file: say so, instead of only reporting the missing field.
+		if _, nested := fields["edits"]; nested {
+			if _, hasPath := fields["path"]; !hasPath {
+				return "", fmt.Errorf("edit payload: %w — send {\"path\": \"<file>\", \"edits\": [...]} for one file, or {\"files\": [{\"path\": ..., \"edits\": [...]}]} for several", err)
+			}
+		}
+		return "", fmt.Errorf("edit payload: %w", payloadHint("edit", fields, err))
 	}
 	if strings.TrimSpace(p.Path) == "" {
 		return "", fmt.Errorf("edit requires a non-empty path")
@@ -469,8 +570,8 @@ func commonDir(dirs []string) string {
 
 func runWrite(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason string, payload json.RawMessage) (string, error) {
 	var p writePayload
-	if _, err := decodeFilePayload(payload, &p, "path", "content"); err != nil {
-		return "", fmt.Errorf("write payload: %w", err)
+	if fields, err := decodeFilePayload(payload, &p, "path", "content"); err != nil {
+		return "", fmt.Errorf("write payload: %w", payloadHint("write", fields, err))
 	}
 	if strings.TrimSpace(p.Path) == "" {
 		return "", fmt.Errorf("write requires a non-empty path")

@@ -39,6 +39,55 @@ func testEditRuntime(ok bool) *Runtime {
 	return &Runtime{Observer: &fakeObserver{}, Prompter: stubPrompter{ok: ok}, Logger: nopLogger{}}
 }
 
+// A rejected payload has to say what to send instead. The session this came from
+// had 30 of 55 edit failures as shape mistakes the message never explained: 18
+// missing "path" and 12 with an envelope key nested inside the payload.
+func TestRejectedPayloadNamesTheRemedy(t *testing.T) {
+	cases := []struct {
+		name  string
+		call  func() (string, error)
+		wants []string
+	}{
+		{
+			name: "an edit entry without its path",
+			call: func() (string, error) {
+				return runEdit(context.Background(), &config.UserConfig{}, testEditRuntime(true), "r",
+					json.RawMessage(`{"edits":[{"old_string":"a","new_string":"b"}]}`))
+			},
+			wants: []string{`missing required field "path"`, `"files"`},
+		},
+		{
+			name: "an envelope key nested in the payload",
+			call: func() (string, error) {
+				return runEdit(context.Background(), &config.UserConfig{}, testEditRuntime(true), "r",
+					json.RawMessage(`{"path":"x","old_string":"a","new_string":"b","reason":"why"}`))
+			},
+			wants: []string{`unknown field "reason"`, "top level of the reply"},
+		},
+		{
+			name: "a read with no path",
+			call: func() (string, error) {
+				return runRead(context.Background(), &config.UserConfig{}, testEditRuntime(true), "r",
+					json.RawMessage(`{"offset":1}`))
+			},
+			wants: []string{`missing required field "path"`, `read takes {`},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := tc.call()
+			if err == nil {
+				t.Fatal("want a rejection")
+			}
+			for _, want := range tc.wants {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not contain %q", err, want)
+				}
+			}
+		})
+	}
+}
+
 // A unique match is replaced and the rest of the file is left untouched.
 func TestRunEditReplacesUniqueMatch(t *testing.T) {
 	path := writeTemp(t, "alpha\nbeta\ngamma\n")
@@ -230,7 +279,7 @@ func TestRunWriteTrustedPathSkipsConfirm(t *testing.T) {
 // gated.
 func TestRunReadConfirmOutsideTrustedPaths(t *testing.T) {
 	path := writeTemp(t, "secret\n")
-	raw, _ := json.Marshal(readPayload{Path: path})
+	raw, _ := json.Marshal(readPayload{Path: onePath(path)})
 
 	declined := &Runtime{Observer: &fakeObserver{}, Prompter: stubPrompter{ok: false}, Logger: nopLogger{}}
 	out, err := runRead(context.Background(), &config.UserConfig{ConfirmRead: true}, declined, "r", raw)
@@ -272,7 +321,7 @@ func TestRunReadWindow(t *testing.T) {
 	path := writeTemp(t, "l1\nl2\nl3\nl4\nl5\n")
 	rt := &Runtime{Observer: &fakeObserver{}, Prompter: stubPrompter{}, Logger: nopLogger{}}
 
-	raw, _ := json.Marshal(readPayload{Path: path, Offset: 2, Limit: 2})
+	raw, _ := json.Marshal(readPayload{Path: onePath(path), Offset: 2, Limit: 2})
 	out, err := runRead(context.Background(), &config.UserConfig{}, rt, "r", raw)
 	if err != nil {
 		t.Fatalf("runRead: %v", err)
@@ -313,7 +362,7 @@ func TestRunReadRefusesBinary(t *testing.T) {
 	}
 	rt := &Runtime{Observer: &fakeObserver{}, Prompter: stubPrompter{}, Logger: nopLogger{}}
 
-	raw, _ := json.Marshal(readPayload{Path: path})
+	raw, _ := json.Marshal(readPayload{Path: onePath(path)})
 	if _, err := runRead(context.Background(), &config.UserConfig{}, rt, "r", raw); err == nil {
 		t.Fatal("expected a binary-file error")
 	}

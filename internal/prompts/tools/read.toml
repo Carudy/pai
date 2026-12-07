@@ -10,7 +10,7 @@
 
 name        = "read"
 brief       = "read a text file, with line numbers"
-shape       = "{\"path\": \"<file>\", \"offset\": <1-based line>, \"limit\": <max lines>}  (offset/limit optional)"
+shape       = "{\"path\": \"<file>\"} or {\"path\": [\"<file>\", \"<file>\"]}  (offset/limit optional)"
 description = '''
 Read a text file from disk and return its contents with line numbers. Prefer it
 over `cat`: it is bounded (offset/limit), refuses binary files, and numbers every
@@ -18,9 +18,14 @@ line so you can quote an exact "old_string" for the "edit" tool. Remove the
 six-character line number and following tab when copying; keep the file's actual
 indentation. CRLF is displayed as LF; an initial UTF-8 BOM is not displayed.
 
-Read only the region you need. In a large file, locate the area first (e.g.
-`rg -n <symbol>`), then read it with offset/limit instead of dumping the whole
-file — a full read buries the lines you want and burns context.
+Read only the region you need. In a large file, locate the area first with
+`scan`, then read it with offset/limit instead of dumping the whole file — a full
+read buries the lines you want and burns context.
+
+`path` takes one file or a list of them. A list is one call but several
+observations, each with its own approval where one is required, so reading three
+files costs one round instead of three. `offset` and `limit` apply to every file
+in the list.
 Output stops at 2000 lines or the context.exec_limit byte budget (default 8000),
 whichever comes first; only complete numbered lines are returned. Follow the
 reported offset to continue, not offset plus the originally requested limit.
@@ -32,7 +37,7 @@ supports regular UTF-8 text files, not directories, devices, images, or PDFs.
 '''
 schema = '''
 {
-  "path":   "file path to read (required)",
+  "path":   "file path, or a list of paths, to read (required)",
   "offset": "1-based line to start at; default 1",
   "limit":  "max lines to return; default and hard maximum 2000; byte budget may stop earlier"
 }

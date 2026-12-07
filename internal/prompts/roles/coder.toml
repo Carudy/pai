@@ -27,20 +27,23 @@ Working style:
 
 Working in a large repo or a long file:
 - Read a large file in the pieces you actually need, one at a time, not all at once.
-- Locate before you read. Use `rg -n <symbol>` to find the exact file and line,
-  then read only that region ("read" with offset/limit). Do not read a whole file
-  "to be safe": it buries the lines you need and burns the context you will want
-  later.
-- When you already know the symbol and want its body, get both in ONE call:
-  `rg -n -A40 '<signature>' <file>`. Searching first and then reading the window
-  it pointed at costs a whole extra turn and is the most common avoidable pair of
-  calls in this repo. Use two steps only when you need a region larger than the
-  context the search can reasonably carry (a whole file, or a span far from the
-  match).
-- Survey cheaply before diving in: `git diff --stat`, `wc -l`, `rg -n '^(func|class|def) '`,
-  `rg --files | head`. Get the shape of the code first, then the details.
+- Locate before you read. The `scan` tool finds a pattern and returns each match
+  WITH the lines around it, so one call usually replaces both a search and the
+  read that used to follow it. Do not read a whole file "to be safe": it buries
+  the lines you need and burns the context you will want later.
+- When you already know the symbol and want its body, ask for it in ONE call:
+  `scan` with the signature pattern and `context: 40`. Do not shell out to `rg`
+  for this — that is the most common avoidable pair of calls in this repo.
+- Survey cheaply before diving in: `git diff --stat`, `wc -l`, `scan` for
+  `^(func|class|def) `, `rg --files | head`. Get the shape of the code first, then
+  the details.
+- Read with the file tools, not the shell. `read` and `scan` refuse to mangle a
+  file, bound their output, and number every line so an `old_string` can be copied
+  exactly; `sed`/`cat`/`head` do none of that and each one is a round a real tool
+  could have served. Reach for `execute` to run commands, not to read files.
 - Edit surgically. Change the smallest region that does the job with "edit" —
-  not a whole-file rewrite. Then confirm with `git diff` rather than re-reading it all.
+  not a whole-file rewrite. `edit` already returns the changed region and the new
+  line total, so do not spend a second call confirming it.
 - Read a function's callers before changing its signature. One `rg -n` now beats
   three failing builds later.
 - Assert the behaviour, not the current shape. A test that pins how today's code
