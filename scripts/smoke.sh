@@ -42,10 +42,15 @@ CGO_ENABLED=0 go build -ldflags='-s -w' -o "$bin" ./cmd/pai || { echo FAILED; ex
 echo ok
 
 step probe
-# One instruction that must use scan and a file read, and whose answer is a fact
-# the code holds, so a plausible answer is also a correct one.
+# One instruction that must use scan, and whose answer is a fact the code holds, so
+# a plausible answer is also a correct one.
+#
+# A named session, not --no-session: the terminal shows the tool's NAME, but the
+# observation header is written straight into history and only appears in the stored
+# transcript. Checking stdout alone missed a half-finished rename for exactly that
+# reason.
 model="${PAI_SMOKE_MODEL:-}"
-set -- --no-session -r coder
+set -- -s smoke -r coder
 [ -n "$model" ] && set -- "$@" -m "$model"
 if ! out=$(HOME="$home" "$bin" "$@" 'Use the scan tool to find where repoConvention is defined, then state the file and the exact sentence it contains. One call.' 2>&1); then
     echo FAILED
@@ -54,21 +59,29 @@ if ! out=$(HOME="$home" "$bin" "$@" 'Use the scan tool to find where repoConvent
 fi
 echo ok
 
-# ANSI colour codes would split the strings being checked.
+# Both surfaces, because a reader and the model see different text: the terminal
+# renders events, the transcript holds the observation strings verbatim.
 plain=$(printf '%s\n' "$out" | sed 's/\x1b\[[0-9;]*m//g')
+transcript=$(HOME="$home" "$bin" session export smoke --format jsonl 2>/dev/null || true)
+if [ -z "$transcript" ]; then
+    step checks
+    echo 'MISSING the stored transcript; the probe could not be checked'
+    exit 1
+fi
+seen=$(printf '%s\n%s\n' "$plain" "$transcript")
 
 # Each check is a symptom of a bug that shipped once. They assert on the text a
 # reader or the model sees, which is exactly what the unit tests cannot pin.
 step checks
 fail=0
 check_absent() { # what, pattern
-    if printf '%s\n' "$plain" | grep -qE "$2"; then
-        echo "FOUND $1: $(printf '%s\n' "$plain" | grep -E "$2" | head -1)"
+    if printf '%s\n' "$seen" | grep -qE "$2"; then
+        echo "FOUND $1: $(printf '%s\n' "$seen" | grep -E "$2" | head -1 | cut -c1-120)"
         fail=1
     fi
 }
 check_present() { # what, pattern
-    if ! printf '%s\n' "$plain" | grep -qE "$2"; then
+    if ! printf '%s\n' "$seen" | grep -qE "$2"; then
         echo "MISSING $1"
         fail=1
     fi
