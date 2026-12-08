@@ -115,7 +115,10 @@ func responseSchema(actions ActionSet) map[string]any {
 				"items": map[string]any{
 					"type":                 "object",
 					"additionalProperties": false,
-					"required":             []string{"toolname", "payload"},
+					// reason is required here, unlike the top-level optional one: a batch
+					// is several targets, and the reply's reason cannot say which call is
+					// which. Providers that ignore json_schema fall back to inheriting it.
+					"required": []string{"toolname", "payload", "reason"},
 					"properties": map[string]any{
 						"toolname": map[string]any{"type": "string"},
 						"payload":  map[string]any{},
@@ -173,9 +176,10 @@ func actionGuide(action ActionType) string {
 		return `- tool — run a tool. For one call, "toolname" sits at the top level beside
   "payload" (a string or an object per that tool's schema, listed above). For
   several independent calls, use "calls": one object, one approval, run in order.
-  Use a batch only when the calls do not depend on each other's output; a call
-  that needs what an earlier one printed belongs in a later reply. For example,
-  execute takes a plain command, or an object naming the directory to run it in:
+  Each call takes its own "reason" saying why that one is there. Use a batch only
+  when the calls do not depend on each other's output; a call that needs what an
+  earlier one printed belongs in a later reply. For example, execute takes a plain
+  command, or an object naming the directory to run it in:
   ` + ToolExample() + `
   ` + ToolObjectExample() + `
   ` + ToolBatchExample()
@@ -229,11 +233,18 @@ func ToolObjectExample() string {
 // contract is still exactly one object. Calls run in order, so list them in the
 // order you mean them; anything that depends on an earlier result belongs in a
 // later reply, not in the same batch.
+//
+// Each call carries its own reason. The reply's reason explains why this is one
+// batch; a call's reason explains why that command is in it, which is what a reader
+// of the card or the audit log needs and what a parent reason cannot supply for a
+// target it never names. An empty per-call reason is filled from the reply's, so the
+// field is a chance to be specific here, not a formality — but the example shows it
+// filled, because a model copies an example and reads prose.
 func ToolBatchExample() string {
 	return `{"action":"tool","reason":"read the three files that define the parser","calls":[
-    {"toolname":"read","payload":"internal/chat/response.go"},
-    {"toolname":"read","payload":"internal/chat/schema.go"},
-    {"toolname":"read","payload":"internal/chat/prompt.go"}
+    {"toolname":"read","payload":"internal/chat/response.go","reason":"the protocol envelope"},
+    {"toolname":"read","payload":"internal/chat/schema.go","reason":"what the provider is told to emit"},
+    {"toolname":"read","payload":"internal/chat/prompt.go","reason":"how the guide is composed"}
   ]}`
 }
 

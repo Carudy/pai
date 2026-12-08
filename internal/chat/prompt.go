@@ -242,7 +242,7 @@ func (rp *RolePrompt) tail() string {
 	var b strings.Builder
 	b.WriteString(OutputReminder())
 	if len(rp.Tools) > 0 {
-		b.WriteString("\nIndependent calls may share one reply: {\"calls\":[{\"toolname\":\"…\",\"payload\":…}]} runs them in order.")
+		b.WriteString("\nIndependent calls may share one reply: {\"calls\":[{\"toolname\":\"…\",\"payload\":…,\"reason\":\"…\"}]} runs them in order.")
 		b.WriteString("\nTool payloads (an object unless the shape is quoted; `toolname` sits at the top level, never inside `payload`):")
 		for _, t := range rp.Tools {
 			b.WriteString("\n- ")

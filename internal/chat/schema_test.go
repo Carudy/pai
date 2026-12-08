@@ -20,15 +20,16 @@ Concrete examples per action:
 - tool — run a tool. For one call, "toolname" sits at the top level beside
   "payload" (a string or an object per that tool's schema, listed above). For
   several independent calls, use "calls": one object, one approval, run in order.
-  Use a batch only when the calls do not depend on each other's output; a call
-  that needs what an earlier one printed belongs in a later reply. For example,
-  execute takes a plain command, or an object naming the directory to run it in:
+  Each call takes its own "reason" saying why that one is there. Use a batch only
+  when the calls do not depend on each other's output; a call that needs what an
+  earlier one printed belongs in a later reply. For example, execute takes a plain
+  command, or an object naming the directory to run it in:
   {"action":"tool","toolname":"execute","payload":"df -h","reason":"check disk space"}
   {"action":"tool","toolname":"execute","payload":{"cmd":"ls -la","dir":"/var/log"},"reason":"inspect the nginx log dir"}
   {"action":"tool","reason":"read the three files that define the parser","calls":[
-    {"toolname":"read","payload":"internal/chat/response.go"},
-    {"toolname":"read","payload":"internal/chat/schema.go"},
-    {"toolname":"read","payload":"internal/chat/prompt.go"}
+    {"toolname":"read","payload":"internal/chat/response.go","reason":"the protocol envelope"},
+    {"toolname":"read","payload":"internal/chat/schema.go","reason":"what the provider is told to emit"},
+    {"toolname":"read","payload":"internal/chat/prompt.go","reason":"how the guide is composed"}
   ]}
 
 - ask — ask the user a question; payload is the question string.
@@ -129,8 +130,11 @@ func TestResponseFormatSchema(t *testing.T) {
 		t.Fatalf("calls = %v", props["calls"])
 	}
 	item := calls["items"].(map[string]any)
-	if strings.Join(item["required"].([]string), ",") != "toolname,payload" {
-		t.Fatalf("a call must name a tool and a payload: %v", item["required"])
+	// A call must also say why it is in the batch. The reply's reason covers the
+	// decision to act; only the call's own reason can tell three reads apart, and a
+	// provider that honours this schema is the one place the field can be enforced.
+	if strings.Join(item["required"].([]string), ",") != "toolname,payload,reason" {
+		t.Fatalf("a call must name a tool, a payload, and a reason: %v", item["required"])
 	}
 	if len(props["payload"].(map[string]any)) != 0 {
 		t.Fatal("payload schema must stay unconstrained for arbitrary tool arguments")
