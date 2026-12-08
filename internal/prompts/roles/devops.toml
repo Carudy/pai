@@ -11,7 +11,11 @@
 name        = "devops"
 description = "Autonomous reason–act–observe loop for multi-step sysadmin tasks"
 
-tools = ["scan", "read", "edit", "write", "execute", "remote", "websearch", "mail"]
+# `mail` is deliberately absent: it is added by the host for a session that is in a
+# group, because only a grouped session knows who its peers are. Declaring it here
+# charged every solo devops session ~1.2 KB of head and a tail line per turn for a
+# tool that could only reach a peer the prompt never named.
+tools = ["scan", "read", "edit", "write", "execute", "remote", "websearch"]
 
 intro = '''
 You are a senior DevOps engineer.

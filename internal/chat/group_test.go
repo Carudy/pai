@@ -8,8 +8,17 @@ import (
 
 // The group block is part of the frozen head: the roster uses exactly the names
 // `mail.to` accepts, sorted so the bytes never drift between runs.
+//
+// The session is loaded the way the runner loads a grouped one: `mail` is not
+// declared by a role, it is added by the host for sessions that are in a group. A
+// role that declared it would pay for the tool in every solo session, where nothing
+// tells the model who its peers are.
 func TestSetGroupRendersTheBrief(t *testing.T) {
-	rp, err := LoadRolePromptForSession("devops", "", nil, nil, t.TempDir(), time.Time{})
+	rp, err := LoadRolePromptWithOptions("devops", PromptOptions{
+		WorkingDir:    t.TempDir(),
+		SessionTools:  []string{"mail"},
+		SessionSource: "group:hydro",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
