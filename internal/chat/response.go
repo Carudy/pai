@@ -128,14 +128,28 @@ type Response struct {
 // ToolCalls returns the calls this response asks for: the batch when it names one,
 // otherwise the single call. An empty result means the response is not a tool
 // action, or names no call at all.
+//
+// A call that carries no reason of its own inherits the reply's. The reply's reason
+// is what the model was required to give, and it describes the decision to act —
+// which for a batch is the decision all the calls belong to. Leaving them empty put
+// `[TOOL 💬]` lines with no text under the second and third call of a batch, in the
+// terminal and in the web card, for 54% of one session's batched calls.
 func (r *Response) ToolCalls() []ToolCallSpec {
-	if len(r.Calls) > 0 {
-		return r.Calls
+	calls := r.Calls
+	if len(calls) == 0 {
+		if r.ToolName == "" {
+			return nil
+		}
+		calls = []ToolCallSpec{{ToolName: r.ToolName, Payload: r.Payload, Reason: r.Reason}}
 	}
-	if r.ToolName == "" {
-		return nil
+	out := make([]ToolCallSpec, len(calls))
+	for i, c := range calls {
+		if strings.TrimSpace(c.Reason) == "" {
+			c.Reason = r.Reason
+		}
+		out[i] = c
 	}
-	return []ToolCallSpec{{ToolName: r.ToolName, Payload: r.Payload, Reason: r.Reason}}
+	return out
 }
 
 // GetPayload decodes the JSON-encoded payload string into a plain Go string.

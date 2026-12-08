@@ -403,3 +403,33 @@ func TestValidateLimitForCapsTheBatch(t *testing.T) {
 		t.Fatalf("over the limit = %v", err)
 	}
 }
+
+// A batched call with no reason of its own inherits the reply's, so the terminal and
+// the web card never show an empty reason line. One session's transcript had 80 of
+// 149 batched calls without a per-call reason, which rendered as a bare `[TOOL 💬]`.
+func TestToolCallsInheritTheReplyReason(t *testing.T) {
+	raw := `{"action":"tool","reason":"read both files","calls":[
+		{"toolname":"read","payload":"a.go"},
+		{"toolname":"read","payload":"b.go","reason":"and this one"}
+	]}`
+	var r Response
+	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+		t.Fatal(err)
+	}
+	calls := r.ToolCalls()
+	if len(calls) != 2 {
+		t.Fatalf("calls = %d, want 2", len(calls))
+	}
+	if calls[0].Reason != "read both files" {
+		t.Errorf("an empty reason should inherit the reply's, got %q", calls[0].Reason)
+	}
+	if calls[1].Reason != "and this one" {
+		t.Errorf("an explicit reason must be kept, got %q", calls[1].Reason)
+	}
+
+	// A single call keeps working, including one with no reason at all.
+	single := Response{Action: ActionTool, ToolName: "read", Payload: json.RawMessage(`"a.go"`)}
+	if got := single.ToolCalls(); len(got) != 1 || got[0].ToolName != "read" {
+		t.Fatalf("single call = %+v", got)
+	}
+}
