@@ -175,7 +175,7 @@ A local `~/.config/pai/roles/latex.toml` **overrides** this built-in role, inclu
 its tool list. Keep it for customization; to use the built-in role instead, move
 it out of the roles directory or rename it without the `.toml` extension.
 
-### `diag` — Diagrams and charts
+### `diagram` — Diagrams and charts
 
 Produces figures for papers, proposals, and engineering documents. Tools:
 **scan**, **read**, **write**, **edit**, **execute**, **websearch**.
@@ -187,7 +187,7 @@ The house style is formal and spare: no decorative colour, and a caption that st
 makes sense without the picture.
 
 ```bash
-pai -r diag "draw the data flow of this pipeline as TikZ for the paper"
+pai -r diagram "draw the data flow of this pipeline as TikZ for the paper"
 ```
 
 ### `doc` — Word, PDF, and office documents
