@@ -456,7 +456,7 @@ HTTP calls) and one user-layer tool, each with the payload to try.
 ## 📖 Roles
 
 A role is data: an intro (its system prompt) plus the set of tools it may use.
-There is a single agent loop — roles differ only by prompt and tool set. Three
+There is a single agent loop — roles differ only by prompt and tool set. Six
 roles ship built in, each a file under `internal/prompts/roles/`:
 
 | Role | Purpose |
@@ -464,6 +464,9 @@ roles ship built in, each a file under `internal/prompts/roles/`:
 | `devops` | DevOps (default) — multi-step sysadmin tasks, local and remote shell |
 | `coder` | Software engineering in the current repository |
 | `latex` | Scientific writing and LaTeX, with keyless academic paper search |
+| `diag` | Diagrams and charts for papers, proposals, and engineering documents |
+| `doc` | Word, PDF, and office documents — editing, page numbers, fonts |
+| `proposal` | 科研本子（NSFC 等）的撰写、润色与修改 |
 
 A user role at `~/.config/pai/roles/<name>.toml` adds or overrides a role without a
 rebuild. See [`internal/role/README.md`](internal/role/README.md) for the full role

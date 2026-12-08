@@ -175,6 +175,54 @@ A local `~/.config/pai/roles/latex.toml` **overrides** this built-in role, inclu
 its tool list. Keep it for customization; to use the built-in role instead, move
 it out of the roles directory or rename it without the `.toml` extension.
 
+### `diag` — Diagrams and charts
+
+Produces figures for papers, proposals, and engineering documents. Tools:
+**scan**, **read**, **write**, **edit**, **execute**, **websearch**.
+
+It probes the toolchain before committing to one (`d2`, `mmdc`, Graphviz, SVG,
+HTML, TikZ) and prefers whatever the project already uses. It delivers the source
+file as well as the image, because a diagram that cannot be revised is a dead end.
+The house style is formal and spare: no decorative colour, and a caption that still
+makes sense without the picture.
+
+```bash
+pai -r diag "draw the data flow of this pipeline as TikZ for the paper"
+```
+
+### `doc` — Word, PDF, and office documents
+
+Edits `.doc`/`.docx`/`.pdf` and converts between them. Tools: **scan**, **read**,
+**write**, **edit**, **execute**, **websearch**.
+
+It runs Python through `uv` — never a bare `python`/`pip` — and the intro records
+the host's actual toolchain (qpdf, poppler, Ghostscript, pandoc, WPS) so the model
+probes rather than guesses. For PDF work the rules are: measure before changing
+layout, embed a complete font rather than a subset, never crowd the original,
+write a new file, compress last, and check three ways (script output, rendered
+image, extracted text). It also carries the path to WPS's 仿宋 font, which is the
+usual choice for official Chinese documents.
+
+```bash
+pai -r doc "add page numbers to this PDF without moving the text"
+```
+
+### `proposal` — 科研本子
+
+Writes and polishes grant proposals (NSFC and similar). Tools: **scan**, **read**,
+**write**, **edit**, **execute**, **websearch**, **papersearch**.
+
+The intro is the domain knowledge, not tool mechanics: what a title must do, the six
+questions a proposal has to answer, what each section establishes, and why the
+significance section has to read the way reviewers expect. It compiles LaTeX with
+`latexmk` and verifies the exit code and the produced PDF rather than trusting a
+quiet log. Literature claims go through `papersearch`, which needs no API key, and
+the role is told not to invent a citation or a DOI.
+
+```bash
+pai -r proposal "润色立项依据，要求结论先行、重点加粗"
+```
+
 ### Paper Search
 
 The `coder` and `latex` roles can discover academic papers without a search API

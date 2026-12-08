@@ -33,14 +33,16 @@ func TestPapersearchCapabilities(t *testing.T) {
 		if err := checkToolCoverage(rp); err != nil {
 			t.Fatal(err)
 		}
+		// A role that writes about literature needs the search; one that edits code,
+		// runs a service, draws a figure, or reformats a document does not.
 		switch name {
-		case "coder", "devops":
-			if rp.HasTool("papersearch") {
-				t.Errorf("%s should not have papersearch", name)
-			}
-		case "latex":
+		case "latex", "proposal":
 			if !rp.HasTool("papersearch") {
 				t.Errorf("research-capable role %s lacks papersearch", name)
+			}
+		default:
+			if rp.HasTool("papersearch") {
+				t.Errorf("%s should not have papersearch", name)
 			}
 		}
 	}
