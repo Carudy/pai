@@ -219,7 +219,12 @@ func TestOutputContractPlacement(t *testing.T) {
 	if strings.Contains(tail, `"action":"terminate"`) {
 		t.Errorf("tail repeats the detailed contract: %q", tail)
 	}
-	if strings.Count(tail, "\n") > 2*len(rp.Tools)+2 {
+	// The batch form is restated here as a reminder, without a number: the cap is a
+	// config value and the form is what a model forgets.
+	if !strings.Contains(tail, `"calls":[`) {
+		t.Errorf("tail is missing the batch form: %q", tail)
+	}
+	if strings.Count(tail, "\n") > 2*len(rp.Tools)+3 {
 		t.Errorf("tail grew beyond one line per tool: %d lines for %d tools", strings.Count(tail, "\n"), len(rp.Tools))
 	}
 	if strings.Contains(OutputReminder(), "\n") {

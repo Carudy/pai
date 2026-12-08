@@ -232,10 +232,17 @@ func (rp *RolePrompt) ToolNames() []string {
 // spends a whole turn on a rejected call — the most common avoidable cost — so the
 // shapes are restated here, in the last thing read before generating. One line per
 // tool: the keys, not their patterns or limits, which stay in the head.
+//
+// The batch form gets one line of its own, and no number: the cap is a config value,
+// so putting it here would make every turn's bytes depend on configuration, and the
+// form is what a model forgets — not the ceiling it has never reached. Measured over
+// one long session, 96% of tool replies carried a single call and the cap was never
+// approached, so this reminds rather than pushes.
 func (rp *RolePrompt) tail() string {
 	var b strings.Builder
 	b.WriteString(OutputReminder())
 	if len(rp.Tools) > 0 {
+		b.WriteString("\nIndependent calls may share one reply: {\"calls\":[{\"toolname\":\"…\",\"payload\":…}]} runs them in order.")
 		b.WriteString("\nTool payloads (an object unless the shape is quoted; `toolname` sits at the top level, never inside `payload`):")
 		for _, t := range rp.Tools {
 			b.WriteString("\n- ")
