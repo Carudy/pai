@@ -17,6 +17,19 @@ Downloads the latest release, verifies it against `checksums.txt`, and installs
 `pai` to `~/.local/bin` (override with `PAI_INSTALL_DIR`, pin with
 `PAI_VERSION`). linux/amd64 and darwin/arm64 only.
 
+### Upgrading
+```bash
+pai upgrade              # install the newest release
+pai upgrade --check      # report it without changing anything
+pai upgrade --version v0.9.7   # pin, or roll back
+```
+It replaces the running binary in place: the download is checked against the
+release's `checksums.txt` and executed once (`pai -v`) before anything is
+replaced, so a failed upgrade leaves the installed binary untouched. A running
+`pai serve` keeps working — it holds the old file open, and the new version
+applies to the next process. linux/amd64, darwin/arm64 and windows/amd64 only;
+elsewhere it tells you to build from source.
+
 ### Prebuilt binaries
 Each tagged release ships cgo-free binaries on the
 [Releases](https://github.com/Carudy/pai/releases) page — Linux (amd64), macOS

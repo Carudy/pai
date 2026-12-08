@@ -92,6 +92,13 @@ func commands() []command {
 			help:    groupHelp,
 			run:     runGroupCmd,
 		},
+		{
+			name:    "upgrade",
+			summary: "Replace the installed binary with a newer GitHub release",
+			usage:   "pai upgrade [--check | --version <tag> | --force]",
+			help:    upgradeHelp,
+			run:     runUpgrade,
+		},
 	}
 }
 
