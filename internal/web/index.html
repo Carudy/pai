@@ -413,6 +413,14 @@
                     <div id="context-usage" class="context-usage">
                         <p id="context-size"></p>
                         <p id="context-detail"></p>
+                        <form id="compact-after-form" aria-label="Session compaction threshold">
+                            <label for="compact-after">Compact after</label>
+                            <input id="compact-after" type="number" min="0" step="1000" inputmode="numeric"
+                                   title="Estimated tokens: summarize older turns once a prompt passes this size. 0 disables automatic compaction. Applies to this session, since the model decides the window."
+                                   placeholder="tokens" autocomplete="off" disabled />
+                            <button id="apply-compact-after" type="submit" disabled>Apply</button>
+                        </form>
+                        <p id="compact-after-hint" class="muted"></p>
                         <button
                             id="compress-now"
                             type="button"

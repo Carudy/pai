@@ -374,6 +374,14 @@ type ReasoningBackend interface {
 	ReasoningDefault() (string, error)
 }
 
+// ContextLimitBackend is optional; it reports the configured compaction threshold
+// (context.summarize_after_tokens), used when a session has no in-memory override.
+// A session's model decides how much context it can hold, so the threshold is
+// reported per default and overridable per session rather than baked into a prompt.
+type ContextLimitBackend interface {
+	CompactAfterDefault() (int, error)
+}
+
 // ContextBackend is optional; it reports the context a session would send, for
 // inspection. offset and limit window the cards exactly like History does, so a
 // long transcript is never returned whole. It reads persisted state only, so it

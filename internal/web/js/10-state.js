@@ -63,6 +63,9 @@ let followTail = true;
 let pendingID = null, pendingSession = null;
 let defaultModel = '', savedModel = '', liveModel = '', modelDirty = false, modelBlocked = true, modelApplying = false;
 let savedReasoning = '', reasoningDirty = false, reasoningApplying = false;
+// null means the session carries no threshold of its own, so the configured
+// default applies; 0 is a real value meaning "never compact automatically".
+let savedCompactAfter = null, compactAfterDirty = false, compactAfterApplying = false;
 let modelList = [];
 // The URL is the authority for the open session (/session/<name>). There is no
 // remembered-session fallback: a bare "/" shows the picker, so one tab cannot

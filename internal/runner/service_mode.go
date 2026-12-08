@@ -543,6 +543,9 @@ func (w *worker) runService() {
 		if v := w.reasoningOverride(); v != "" {
 			copyCfg.ReasoningEffort = provider.ReasoningEffort(v)
 		}
+		if v, ok := w.m.compactAfterOverride(w.name); ok {
+			copyCfg.Context.SummarizeAfterTokens = v
+		}
 		rt = &role.Runtime{
 			WorkingDir: cwd, SessionBirth: meta.CreatedAt, TokenScale: meta.TokenScale,
 			Provider: p, Recorder: rec, Observer: observer{w}, Prompter: w, Logger: w,

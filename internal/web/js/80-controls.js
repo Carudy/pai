@@ -43,6 +43,7 @@ function controls() {
   $('apply-plan').disabled = !ready;
   trustAllControls();
   reasoningControls();
+  compactAfterControls();
   $('rename-session').hidden = !ready;
   $('rename-session').disabled = !ready || sessionBusy;
   // Compressing spends a model call and rewrites what is sent, so it needs an idle
@@ -149,6 +150,57 @@ async function loadReasoning() {
     createReasoningOptions(options, data.reasoning);
     reasoningMetadata(data.reasoning);
   } catch (_) { if (version === generation && selected === name) reasoningControls(); }
+}
+// ── Compaction threshold (per-session, in-memory) ────────────────
+// A session's model decides how much context it can hold, so the size at which
+// older turns are summarized belongs to the session, not to the installation.
+// Empty means "use the configured default"; 0 means never compact automatically.
+function compactAfterControls() {
+  const input = $('compact-after');
+  const disabled = !selected || modelBlocked || compactAfterApplying;
+  input.disabled = disabled;
+  $('apply-compact-after').disabled = disabled || input.value === String(savedCompactAfter) || (input.value === '' && savedCompactAfter === null);
+  $('compact-after-hint').textContent = compactAfterHint();
+}
+function compactAfterHint() {
+  if (savedCompactAfter === null) return 'Using the configured default';
+  if (savedCompactAfter === 0) return 'This session never compacts automatically';
+  return 'This session compacts at ' + tokenCount(savedCompactAfter) + ' tokens';
+}
+function compactAfterMetadata(tokens, overridden) {
+  savedCompactAfter = overridden ? Number(tokens) || 0 : null;
+  const input = $('compact-after');
+  if (!compactAfterDirty) input.value = savedCompactAfter === null ? '' : String(savedCompactAfter);
+  compactAfterControls();
+}
+async function loadCompactAfter() {
+  if (!selected) { compactAfterMetadata(0, false); return; }
+  const version = generation, name = selected;
+  try {
+    const data = await api('compact-after?name=' + encodeURIComponent(name));
+    if (version !== generation || selected !== name) return;
+    compactAfterMetadata(data.compact_after, !!data.overridden);
+  } catch (_) { if (version === generation && selected === name) compactAfterControls(); }
+}
+async function applyCompactAfter(e) {
+  e.preventDefault();
+  if ($('apply-compact-after').disabled) return;
+  const name = selected;
+  // Empty clears the override, which is a different request from "set it to 0".
+  const raw = $('compact-after').value.trim();
+  const tokens = raw === '' ? -1 : Math.max(0, Math.floor(Number(raw) || 0));
+  let version = generation;
+  compactAfterApplying = true; compactAfterControls(); $('error').textContent = '';
+  try {
+    await api('compact-after', {name, compact_after: tokens});
+    if (version !== generation) return;
+    // Retiring the runtime closes SSE; reconnect under a new generation.
+    disconnect(); version = ++generation; historyRequest++;
+    compactAfterDirty = false;
+    await loadCompactAfter();
+    await loadSnapshot(); if (version === generation) connect();
+  } catch (err) { if (name === selected && version === generation) { error(err); await loadCompactAfter(); } }
+  finally { compactAfterApplying = false; compactAfterControls(); }
 }
 async function applyReasoning(e) {
   e.preventDefault();

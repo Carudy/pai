@@ -1253,6 +1253,16 @@ func (b *serveBackend) ReasoningDefault() (string, error) {
 	return string(cfg.ReasoningEffort), nil
 }
 
+// CompactAfterDefault reports the configured compaction threshold, the fallback
+// for sessions that have not set their own.
+func (b *serveBackend) CompactAfterDefault() (int, error) {
+	cfg, err := config.LoadUserConfig()
+	if err != nil {
+		return 0, err
+	}
+	return cfg.Context.SummarizeAfterTokens, nil
+}
+
 var _ runner.Backend = (*serveBackend)(nil)
 var _ runner.ContextBackend = (*serveBackend)(nil)
 var _ runner.ContextSetter = (*serveBackend)(nil)

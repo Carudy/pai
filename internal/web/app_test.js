@@ -622,6 +622,23 @@ assert.ok(descendants(multiCard).some(n => n.tag === 'pre' && n.textContent.incl
 assert.ok(descendants(multiCard).some(n => n.tag === 'pre' && n.textContent.includes('/w/b.go')), 'and the second, not swallowed by a single-value field map');
 assert.equal(descendants(multiCard).filter(n => n.tag === 'summary' && n.textContent === 'Output').length, 1, 'still one Output disclosure');
 
+// The compaction threshold is a session setting: empty means "configured default",
+// 0 means "never", and the hint must say which so an empty box is not read as zero.
+const threshold = browser();
+threshold.run('selected = "one"; generation++; compactAfterMetadata(200000, false);');
+assert.equal(threshold.get('compact-after').value, '', 'the default leaves the box empty, not 0');
+assert.match(threshold.get('compact-after-hint').textContent, /configured default/, 'the hint names the default');
+threshold.run('compactAfterMetadata(0, true);');
+assert.equal(threshold.get('compact-after').value, '0', 'an explicit zero is shown');
+assert.match(threshold.get('compact-after-hint').textContent, /never compacts/, 'zero is explained, not left ambiguous');
+threshold.run('compactAfterMetadata(120000, true);');
+assert.match(threshold.get('compact-after-hint').textContent, /120k/, 'a set value is shown in the hint');
+assert.equal(threshold.get('apply-compact-after').disabled, true, 'Apply is disabled until the value changes');
+// modelBlocked is set from the snapshot in the real page; an idle session is not
+// blocked, which is the state this case is about.
+threshold.run("modelBlocked = false; $('compact-after').value = '90000'; compactAfterDirty = true; compactAfterControls();");
+assert.equal(threshold.get('apply-compact-after').disabled, false, 'a changed value enables Apply');
+
 // A chained command in a chat card is numbered at its operators, like the CLI,
 // rather than arriving as one long wrapped line. A single command stays plain.
 const commands = browser();

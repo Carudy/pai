@@ -66,6 +66,11 @@ type Manager struct {
 	// lives here for the same reason as trustAll: it must outlast the worker
 	// recreated for each instruction.
 	reasoning map[string]string
+	// compactAfter is a per-session compaction threshold in estimated tokens. A
+	// session's model decides how much context it can hold, and two sessions on
+	// one host can differ by an order of magnitude, so the threshold is a property
+	// of the session rather than of the installation.
+	compactAfter map[string]int
 
 	// scheduler decides when a resident service runs; serviceNames/sessionIDs
 	// remember which sessions are services and their immutable identity without
@@ -111,6 +116,7 @@ func New(ctx context.Context, backend Backend, max int) *Manager {
 		sessionIDs:      make(map[string]string),
 		serviceSpecs:    make(map[string]string),
 		stoppedServices: make(map[string]bool),
+		compactAfter:    make(map[string]int),
 	}
 	m.scheduler = NewScheduler(ctx, m, max)
 	go func() { <-ctx.Done(); m.Close() }()
@@ -943,6 +949,65 @@ func (m *Manager) SetReasoning(name, effort string) error {
 	}
 	m.reasoning[name] = effort
 	return nil
+}
+
+// CompactAfter returns the token count at which a session summarizes older turns:
+// its own override when set, otherwise the configured default. Zero means the
+// session does not compact automatically.
+func (m *Manager) CompactAfter(name string) (int, error) {
+	m.mu.Lock()
+	v, ok := m.compactAfter[name]
+	m.mu.Unlock()
+	if ok {
+		return v, nil
+	}
+	if b, ok := m.backend.(ContextLimitBackend); ok {
+		return b.CompactAfterDefault()
+	}
+	return 0, nil
+}
+
+// SetCompactAfter stores a per-session compaction threshold and retires the idle
+// worker so the next run reads it. Zero disables automatic compaction for that
+// session; /compact still works on demand.
+//
+// The value is in memory only, like every other per-session override here: it
+// outlives the worker recreated per instruction, not the process.
+func (m *Manager) SetCompactAfter(name string, tokens int) error {
+	// reserveIdle returns holding m.mu: the map writes below happen under that same
+	// lock, and finish releases it. Locking again here would deadlock.
+	finish, err := m.reserveIdle(name)
+	if err != nil {
+		return err
+	}
+	defer finish()
+	if m.compactAfter == nil {
+		m.compactAfter = make(map[string]int)
+	}
+	if tokens < 0 {
+		// A negative value clears the session's own threshold, which is a
+		// different request from setting it to 0: 0 means "never compact", and
+		// clearing means "use whatever the configuration says".
+		delete(m.compactAfter, name)
+		return nil
+	}
+	m.compactAfter[name] = tokens
+	return nil
+}
+
+// HasCompactAfter reports whether the session carries its own compaction
+// threshold, so the UI can say "session value" instead of "default".
+func (m *Manager) HasCompactAfter(name string) bool {
+	_, ok := m.compactAfterOverride(name)
+	return ok
+}
+
+// compactAfterOverride reports the session's own threshold and whether it has one.
+func (m *Manager) compactAfterOverride(name string) (int, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	v, ok := m.compactAfter[name]
+	return v, ok
 }
 
 func (m *Manager) Snapshot(name string) (Snapshot, error) {

@@ -408,6 +408,41 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Allow", "GET, POST")
 			fail(w, 405, "method not allowed")
 		}
+	case "/api/compact-after":
+		// The compaction threshold is a property of the session, because the model
+		// is: one session on a 200k model and another on a 32k model share a host,
+		// not a window. GET reports the effective value and whether it is the
+		// session's own; POST sets it (0 disables automatic compaction).
+		switch r.Method {
+		case http.MethodGet:
+			name := r.URL.Query().Get("name")
+			tokens, err := h.manager.CompactAfter(name)
+			if err != nil {
+				managerError(w, err)
+				return
+			}
+			respond(w, 200, map[string]any{"compact_after": tokens, "overridden": h.manager.HasCompactAfter(name)})
+		case http.MethodPost:
+			var body struct {
+				Name         string `json:"name"`
+				CompactAfter int    `json:"compact_after"`
+			}
+			if !decode(w, r, &body) {
+				return
+			}
+			if strings.TrimSpace(body.Name) == "" || len(body.Name) > 256 {
+				fail(w, 400, "session name must contain 1–256 bytes")
+				return
+			}
+			if err := h.manager.SetCompactAfter(body.Name, body.CompactAfter); err != nil {
+				managerError(w, err)
+				return
+			}
+			respond(w, 200, map[string]bool{"ok": true})
+		default:
+			w.Header().Set("Allow", "GET, POST")
+			fail(w, 405, "method not allowed")
+		}
 	case "/api/roles":
 		if !method(w, r, http.MethodGet) {
 			return

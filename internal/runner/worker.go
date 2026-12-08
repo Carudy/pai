@@ -79,6 +79,11 @@ func (w *worker) run() {
 		if v := w.reasoningOverride(); v != "" {
 			copyCfg.ReasoningEffort = provider.ReasoningEffort(v)
 		}
+		// A session whose model holds more or less context says so here; the
+		// configured value is only the default for sessions with no opinion.
+		if v, ok := w.m.compactAfterOverride(w.name); ok {
+			copyCfg.Context.SummarizeAfterTokens = v
+		}
 		rt := &role.Runtime{WorkingDir: cwd, SessionBirth: meta.CreatedAt, TokenScale: meta.TokenScale, Provider: p, Recorder: rec, Observer: observer{w}, Prompter: w, Logger: w, Interactive: true, SessionName: w.name, Mailer: sessionMailer{m: w.m, from: w.name}}
 		if archiver, ok := w.m.backend.(ArchiveBackend); ok {
 			rt.ArchiveDir = archiver.ArchiveDir(w.name)

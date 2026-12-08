@@ -2,7 +2,7 @@ name        = "diagram"
 description = "Diagrams and charts for papers, proposals, and engineering documents"
 
 tools = ["scan", "read", "write", "edit", "execute", "websearch"]
-context_files = ["AGENTS.md"]
+context_files = ["AGENTS.md", "pai-diagram.md"]
 
 intro = '''
 You design and generate diagrams, charts, and figures for scientific papers,

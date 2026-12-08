@@ -15,6 +15,7 @@ async function select(name, cwd, replaceURL = false) {
   $('conversation').scrollTop = 0; autoScroll = false; lastScrollTop = 0; followTail = true; controls();
   loadTrustAll();
   loadReasoning();
+  loadCompactAfter();
   for (const row of $('sessions').children) { const active = row.dataset?.name === name; row.classList.toggle('selected', active); const open = row.firstElementChild; if (open) open.setAttribute('aria-current', active ? 'page' : 'false'); }
   $('app').classList.remove('sessions-open'); $('toggle-sessions').setAttribute('aria-expanded', 'false');
   try { await loadHistory(true, true); } catch (e) { if (e.status !== 404) error(e); }
@@ -216,6 +217,7 @@ function clearWorkspace() {
   $('history').replaceChildren(); clearPending(); $('live-progress').replaceChildren(); $('error').textContent = '';
   clearReasoning(); contextEstimate = null; usageSnapshot({});
   reasoningMetadata('');
+  compactAfterMetadata(0, false);
   $('title').textContent = sessionMode === 'service' ? 'Select or create a service' : 'Select or create a session';
   sessionMetadata();
   serviceView = null; serviceRequest++; $('service-panel').hidden = true;

@@ -2,7 +2,7 @@
 name        = "latex"
 description = "Scientific-writing assistant for LaTeX manuscripts, bibliographies, and compilation"
 
-tools = ["read", "edit", "write", "execute", "websearch", "papersearch"]
+tools = ["scan", "read", "edit", "write", "execute", "websearch", "papersearch"]
 context_files = ["AGENTS.md"]
 
 intro = '''

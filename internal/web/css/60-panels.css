@@ -163,6 +163,35 @@
     opacity: 0.8;
 }
 
+/* The compaction threshold sits beside the figure it explains: one label, one
+   number, one Apply. It is a session setting, so it lives with the context
+   estimate rather than in the header's session block. */
+#compact-after-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+#compact-after-form label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    margin: 0;
+}
+
+#compact-after {
+    width: 9ch;
+    padding: 3px 6px;
+    font-size: 12px;
+}
+
+#compact-after-hint {
+    margin: 2px 0 0;
+    font-size: 11px;
+}
+
 .compress-btn {
     font-size: 11px;
     padding: 2px 10px;
