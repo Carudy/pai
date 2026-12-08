@@ -234,9 +234,11 @@ elide_min_bytes  = 1000
 elide_head_lines = 8
 elide_tail_lines = 4
 # elide_after_tokens = 0
-# Opt-in second layer: summarize the oldest turns once the prompt exceeds this
-# many tokens (0 = off). Also on demand in-session with /compact.
-summarize_after_tokens = 0
+# Second layer: summarize the oldest turns once the prompt exceeds this many
+# tokens (0 = off). Default 200000, which is past the point where history is
+# unlikely to matter again. Also on demand in-session with /compact, or per
+# session from the context panel (0 there means "never", empty means "use this").
+summarize_after_tokens = 200000
 
 [tool]
 tavily_api_key = "your-tavily-key"  # for web search (env TAVILY_API_KEY as fallback)
@@ -1090,6 +1092,28 @@ and targets may contain sensitive data**, including credentials: enable this onl
 when appropriate for your stdout destination. Events use a bounded 128-event queue;
 slow output drops new events rather than blocking agents. Shutdown drains queued
 logs for up to 250 ms; a blocked writer may lose the remaining logs.
+
+### Per-session settings
+
+Two settings belong to a session rather than to the installation, because they
+describe the model it runs:
+
+| Setting | Where | Why per session |
+|---|---|---|
+| Reasoning effort | 🔩 settings card | Different models expose different levels |
+| Compaction threshold | Context panel (`Inspect`) | A 200k model and a 32k model need different windows |
+
+Both are in-memory: they outlive the worker recreated for each instruction, not
+the `pai serve` process, and they are lost on restart. Changing either retires the
+session's idle runtime, so it applies from the next run; a busy session answers
+`busy` until its current turn finishes.
+
+The compaction box has three states, and the hint under it says which one is in
+effect:
+
+- **empty** — use `context.summarize_after_tokens` from `config.toml`
+- **`0`** — this session never compacts automatically (`/compact` still works)
+- **a number** — this session compacts at that many estimated tokens
 
 ### Debug log
 
