@@ -114,14 +114,15 @@ async function rewindTo(index, backup) {
 }
 // Retry asks the server to drop the stored turn at seq and everything after it,
 // then answer again from what remains. A busy run is interrupted first, so a
-// long wait can be retried without cancelling by hand; the dropped turns stay
-// recoverable through the rolling backup.
+// long wait can be retried without cancelling by hand. The card's retry does
+// not create a rolling backup by default (backup: false), so a retry does not
+// pile up <name>.rewind-backup sessions; API clients can still ask for one.
 async function retryFrom(seq) {
   if (!selected) return;
   const name = selected;
-  if (!confirm('Retry from here? This drops this reply and every later turn, then asks the model to answer again. The dropped turns are kept as a rolling backup.')) return;
+  if (!confirm('Retry from here? This drops this reply and every later turn, then asks the model to answer again.')) return;
   try {
-    await api('retry', {name, seq});
+    await api('retry', {name, seq, backup: false});
     if (selected !== name) return;
     disconnect(); const version = ++generation; historyRequest++;
     await refreshHistory();

@@ -1837,6 +1837,7 @@ async function verifyRetryAndNav() {
   assert.equal(calls[0][0], 'retry', 'the reply retries through /api/retry');
   assert.equal(calls[0][1].name, 'one');
   assert.equal(calls[0][1].seq, 1, 'retry drops the assistant reply at its persisted index');
+  assert.equal(calls[0][1].backup, false, 'the card retry does not create a rewind backup');
 
   // The recent-reply index lists replies by their reason, newest last, and
   // starts expanded.

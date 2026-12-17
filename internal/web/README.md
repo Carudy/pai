@@ -246,7 +246,8 @@ rejected; there is no URL authentication.
   `{ "ok": true }`. Drops the stored turn at `seq` and every later turn, then
   asks the model to answer again from what remains (a resumed run, not a new
   instruction). A running activation is interrupted first; `backup` behaves like
-  `/api/rewind`'s. `seq < 0` is 400, an unknown session 404.
+  `/api/rewind`'s, except that the browser's card retry sends `backup: false`.
+  `seq < 0` is 400, an unknown session 404.
 - `POST /api/delete`: `{ "name": "..." }`; 200 `{ "ok": true }`. Requires an idle
   session (else 409); a missing session is 404. The idle runtime is retired and
   its entry dropped, and the stored history is removed. The browser confirms
