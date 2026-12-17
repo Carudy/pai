@@ -405,7 +405,13 @@ function paintService() {
   // The bar is about the open session, so it follows the session's kind. A group
   // view covers the conversation, including this bar: leaving it up showed that
   // service's watchers and manifest inside a group that has neither.
-  if (groupName || selectedMode !== 'service' || !selected) { panel.hidden = true; controls(); return; }
+  const visible = !(groupName || selectedMode !== 'service' || !selected);
+  const restore = $('toggle-service');
+  if (restore) {
+    restore.hidden = !(visible && serviceHidden);
+    restore.setAttribute('aria-expanded', String(!serviceHidden));
+  }
+  if (!visible || serviceHidden) { panel.hidden = true; controls(); return; }
   panel.hidden = false;
 
   const badge = $('service-state');

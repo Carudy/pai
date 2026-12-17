@@ -652,12 +652,13 @@ kept for 30 days for that audit; pending, leased, and dead-lettered ones are nev
 pruned, and board rows live as long as their group.
 The last report is not repeated there — it is already a transcript card — but
 remains available in the state badge tooltip and in `pai service show`. While
-the service is stopped the bar also carries **✎ Edit**, which opens the shared
-Form/TOML editor; saving keeps the service stopped and the session history. The
-expanded state is remembered per
-browser. The bar shows the shared state
-word (`Idle`, `Parked`, `Working`, `Stopped`), the next wake to the second, and
-**Stop** / **Start**; it never disappears on a failed refresh. The sidebar's
+the service is stopped the expanded body also carries **✎ Edit**, which opens the
+shared Form/TOML editor; saving keeps the service stopped and the session
+history. The expanded state is remembered per browser. The bar shows the shared
+state word (`Idle`, `Parked`, `Working`, `Stopped`), the next wake to the second,
+and the collapse chevron; **Stop** / **Start** and **↻** live in the expanded body.
+Its **–** button hides the bar entirely (remembered locally) and the header's 🔍
+button restores it; it never disappears on a failed refresh. The sidebar's
 service rows use the same vocabulary in two lines: name, then a state dot with the
 next wake.
 

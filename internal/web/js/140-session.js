@@ -253,7 +253,7 @@ function clearWorkspace() {
   compactAfterMetadata(0, false);
   $('title').textContent = 'Select or create a session';
   sessionMetadata();
-  serviceView = null; serviceRequest++; $('service-panel').hidden = true;
+  serviceView = null; serviceRequest++; $('service-panel').hidden = true; $('toggle-service').hidden = true;
   loadContext(contextOpen());
   paintEmpty();
   updateJumpButtons();

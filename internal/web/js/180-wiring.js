@@ -28,6 +28,8 @@ $('open-create').onclick = () => openCreate();
 $('close-create').onclick = closeCreate;
 $('refresh-service').onclick = () => { loadService().catch(error); };
 $('service-collapse').onclick = () => applyServiceExpanded(!serviceExpanded);
+$('service-hide').onclick = () => setServiceHidden(true);
+$('toggle-service').onclick = () => setServiceHidden(false);
 $('service-edit').onclick = openServiceEdit;
 $('edit-schedule').onclick = openSchedulePromotion;
 $('demote-schedule').onclick = () => { demoteSchedule().catch(error); };
@@ -123,6 +125,7 @@ initReplyNavDrag();
 initReplyNavResize();
 $('toggle-reply-nav').onclick = () => setReplyNavHidden(false);
 replyNavHidden = storedChoice(REPLY_NAV_HIDDEN_KEY) === true;
+serviceHidden = storedChoice(SERVICE_HIDDEN_KEY) === true;
 updateJumpButtons();
 // One list holds both kinds, so there is no initial mode to read from the URL; a
 // /dashboard/service bookmark still routes here.

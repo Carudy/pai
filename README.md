@@ -770,8 +770,8 @@ pai service edit demo --file river.toml --yes
 pai service start demo
 ```
 
-The web panel offers the same through the service bar's **✎ Edit** button when
-the service is stopped; it opens the shared Form/TOML editor rather than a second
+The web panel offers the same through the expanded service bar's **✎ Edit** button
+when the service is stopped; it opens the shared Form/TOML editor rather than a second
 inline copy. Adding or removing a watcher is a card action in Form mode. The session's identity, history, queued events, and model are kept;
 role, workspace, spec, and the watcher set are replaced. A probe whose spec did
 not change keeps its latched state and its grant; a changed command starts clean

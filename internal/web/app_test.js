@@ -2017,6 +2017,17 @@ async function verifyServiceMode() {
   assert.equal(p.get('service-body').hidden, false, 'Details opens the service body');
   p.run('applyServiceExpanded(false)');
   assert.equal(p.get('service-body').hidden, true, 'the chevron collapses it again');
+  // The whole bar can be hidden; the header's 🔍 button restores it.
+  p.run("setServiceHidden(true)");
+  assert.equal(p.get('service-panel').hidden, true, 'hiding removes the service bar');
+  assert.equal(p.get('toggle-service').hidden, false, 'the header offers restore while hidden');
+  p.run('setServiceHidden(false)');
+  assert.equal(p.get('service-panel').hidden, false, 'restoring shows the bar again');
+  assert.equal(p.get('toggle-service').hidden, true, 'the restore button hides with the bar visible');
+  // Start/Stop, Edit and Refresh moved into the expandable body.
+  const svcHtml = fs.readFileSync(__dirname + '/index.html', 'utf8');
+  const bodyHtml = svcHtml.slice(svcHtml.indexOf('<div id="service-body"'));
+  assert.ok(bodyHtml.indexOf('id="service-toggle"') >= 0 && bodyHtml.indexOf('id="service-edit"') >= 0 && bodyHtml.indexOf('id="refresh-service"') >= 0, 'the service actions live inside the collapsible body');
 
   // The create panel is one form. Its schedule section decides whether submitting
   // makes an ordinary session or a service, so the button names the result before

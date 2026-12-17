@@ -366,6 +366,17 @@
     color: var(--red);
 }
 
+.service-hide {
+    margin-left: auto;
+}
+
+.service-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
 .service-next {
     flex: 1 1 160px;
     color: var(--muted);

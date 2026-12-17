@@ -2,14 +2,26 @@
 // ── Sidebar mode and the service view ──────────────────────
 function validMode(mode) { return mode === 'service' ? 'service' : 'chat'; }
 
+// The service bar can be hidden outright from its own head; the header's 🔍
+// button (near the settings gear) restores it. The choice is stored locally so
+// a session with an idle/stuck service can keep the bar out of the way.
+function setServiceHidden(hidden) {
+  serviceHidden = !!hidden;
+  try { localStorage.setItem(SERVICE_HIDDEN_KEY, serviceHidden ? '1' : '0'); } catch (_) {}
+  paintService();
+}
+
 // One list, so the sidebar has no mode. The service areas follow the session that
 // is open, not a tab: a service row shows its state, and opening it reveals the
 // panel however the reader got there.
 function applyModeUI() {
   const service = selectedMode === 'service';
   $('sessions').setAttribute('aria-label', 'Sessions');
-  if (!service) { $('service-panel').hidden = true; serviceView = null; serviceError = ''; }
-  else { paintService(); if (selected) loadService().catch(() => {}); }
+  if (!service) {
+    $('service-panel').hidden = true;
+    $('toggle-service').hidden = true;
+    serviceView = null; serviceError = '';
+  } else { paintService(); if (selected) loadService().catch(() => {}); }
   if (!selected) {
     $('title').textContent = 'Select or create a session';
     paintEmpty();

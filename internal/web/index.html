@@ -118,6 +118,16 @@
                         >
                             <span class="action-icon" aria-hidden="true">▤</span></button
                         ><button
+                            id="toggle-service"
+                            type="button"
+                            class="title-toggle"
+                            aria-controls="service-panel"
+                            aria-expanded="false"
+                            title="Show the service bar"
+                            hidden
+                        >
+                            <span class="action-icon" aria-hidden="true">🔍</span></button
+                        ><button
                             id="toggle-config"
                             type="button"
                             class="config-toggle"
@@ -323,15 +333,19 @@
                                 class="service-collapse"
                                 aria-controls="service-body"
                                 aria-expanded="false"
+                                aria-label="Service details"
                                 title="Show service details"
-                            ><span class="config-caret" aria-hidden="true">▸</span> Details</button>
+                            ><span class="config-caret" aria-hidden="true">▸</span></button>
                             <span id="service-state" class="service-badge"></span>
                             <span id="service-next" class="service-next"></span>
-                            <button id="service-edit" type="button" title="Edit this manifest (stopped services only)" hidden>✎ Edit</button>
-                            <button id="service-toggle" type="button" hidden></button>
-                            <button id="refresh-service" type="button" title="Reload this service view">↻</button>
+                            <button id="service-hide" type="button" class="service-collapse service-hide" title="Hide the service bar" aria-label="Hide the service bar">–</button>
                         </div>
                         <div id="service-body" hidden>
+                            <div class="service-actions">
+                                <button id="service-toggle" type="button" hidden></button>
+                                <button id="service-edit" type="button" title="Edit this manifest (stopped services only)" hidden>✎ Edit</button>
+                                <button id="refresh-service" type="button" title="Reload this service view">↻</button>
+                            </div>
                             <p id="service-error" class="service-error" hidden></p>
                             <details id="service-watchers-box" open>
                                 <summary>Watchers</summary>

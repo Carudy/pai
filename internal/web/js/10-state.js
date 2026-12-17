@@ -34,12 +34,14 @@ const serviceEditors = {
   edit: {id: 'edit', prefix: 'edit-service', draft: null, mode: 'form'},
 };
 const SERVICE_EXPANDED_KEY = 'pai.service-expanded';
+const SERVICE_HIDDEN_KEY = 'pai.service-hidden';
 const ACTIVITY_PANE_KEY = 'pai.activity-pane';
 // The Logs tab keeps the newest lines; older ones fall out exactly like the
 // bounded live pane, so a long-running page cannot grow without limit.
 const DIAGNOSTIC_LIMIT = 500;
 let diagnosticsStream = null;
 let serviceExpanded = false;
+let serviceHidden = false;
 let serverCwd = '';
 // Reconnect delay for the event stream: back off while the server is unreachable
 // (or a session has no live worker) instead of hammering it every few seconds.
