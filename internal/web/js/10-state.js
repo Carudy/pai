@@ -62,7 +62,7 @@ let followTail = true;
 // starts expanded (its default position sits below the service bar); collapse
 // it by its head when the conversation needs the room.
 let replyNavCards = [], replyNavCollapsed = false, replyNavHidden = false;
-const replyNavLimit = 20;
+const replyNavLimit = 15;
 let pendingID = null, pendingSession = null;
 let defaultModel = '', savedModel = '', liveModel = '', modelDirty = false, modelBlocked = true, modelApplying = false;
 let savedReasoning = '', reasoningDirty = false, reasoningApplying = false;

@@ -192,7 +192,9 @@ function paintReplyNav() {
     if (!card.dataset || typeof card.dataset.reply !== 'string') continue;
     items.push({card, reason: card.dataset.reply, action: card.dataset.action, toolname: card.dataset.tool});
   }
-  replyNavCards = items.slice(-replyNavLimit);
+  // Newest first: the panel exists so the last reply can be found without
+  // scrolling, so the list starts with it and keeps the newest 15.
+  replyNavCards = items.slice(-replyNavLimit).reverse();
   const show = $('toggle-reply-nav');
   if (show) {
     show.hidden = !(replyNavHidden && !!selected && !groupName);
@@ -214,8 +216,9 @@ function paintReplyNav() {
   head.append(toggle, text('span', 'Recent activities', 'reply-nav-title'), hide);
   nav.append(head);
   if (replyNavCollapsed) return;
-  // The head stays put; only the list below it scrolls, so the title and the
-  // minimize button never leave the panel when the list is longer than its box.
+  // The head stays put; only the list below it scrolls (newest item at the top,
+  // in replyNavCards order), so the title and the minimize button never leave
+  // the panel when the list is longer than its box.
   const list = text('div', '', 'reply-nav-list');
   nav.append(list);
   for (const item of replyNavCards) {

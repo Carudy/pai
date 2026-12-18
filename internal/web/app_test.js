@@ -1867,14 +1867,15 @@ async function verifyRetryAndNav() {
   assert.equal(descendants(nav).some(n => n.className === 'reply-nav-resize'), false, 'collapsed shows no resize grip');
   p.run('replyNavCollapsed = false; paintReplyNav();');
   assert.equal(descendants(nav).filter(n => n.className === 'reply-nav-item').length, 1, 'expanding lists it again');
-  // The index keeps the newest 20 replies.
+  // The index keeps the newest 15 replies, newest first.
   const many = Array.from({length: 25}, (_, i) => historyTurn({Role:'assistant', Kind:'output', Content:JSON.stringify({action:'done', payload:'ok', reason:'reply ' + i})}));
   p.run('$("history").replaceChildren()');
   p.run('renderTurns(' + JSON.stringify(many) + '); replyNavCollapsed = false; paintReplyNav();');
   const newest = descendants(nav).filter(n => n.className === 'reply-nav-item');
-  assert.equal(newest.length, 20, 'the index keeps the newest 20 replies');
-  assert.equal(newest[0].textContent, 'reply 5', 'the oldest kept is fifth');
-  assert.equal(newest[19].textContent, 'reply 24', 'the newest is last');
+  assert.equal(newest.length, 15, 'the index keeps the newest 15 replies');
+  assert.equal(newest[0].textContent, 'reply 24', 'the newest is at the top');
+  assert.equal(newest[14].textContent, 'reply 10', 'the oldest kept is the 15th from the newest');
+  assert.equal(JSON.parse(p.run('JSON.stringify(replyNavCards.map(c => c.reason))'))[0], 'reply 24', 'the stored order is newest first too');
   // The head's minimize button hides the index; the header button left of the
   // settings gear appears and brings it back.
   p.run('replyNavCollapsed = false; paintReplyNav();');
