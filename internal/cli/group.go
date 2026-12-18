@@ -302,10 +302,14 @@ func renderGroupBoard(tasks []core.Task, stdout io.Writer, log *tui.Logger) int 
 	}
 	fmt.Fprintln(stdout, "board:")
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "  ID\tSTATUS\tOWNER\tVERSION\tTITLE")
+	fmt.Fprintln(tw, "  ID\tSTATUS\tOWNER\tBY\tVERSION\tTITLE")
 	for _, t := range tasks {
-		fmt.Fprintf(tw, "  %s\t%s\t%s\t%d\t%s\n",
-			t.ID, t.Status, emptyOr(t.OwnerName, "-"), t.Version, t.Title)
+		by := "-"
+		if t.CreatedByName != "" && t.CreatedByName != t.OwnerName {
+			by = t.CreatedByName
+		}
+		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%d\t%s\n",
+			t.ID, t.Status, emptyOr(t.OwnerName, "-"), by, t.Version, t.Title)
 	}
 	if err := tw.Flush(); err != nil {
 		log.Errorf("Error writing board: %v\n", err)

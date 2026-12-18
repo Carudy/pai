@@ -145,12 +145,24 @@ func runTaskList(_ context.Context, _ *config.UserConfig, rt *Runtime, reason st
 
 // renderTask is one board row: id, status, owner, version, title. The version is
 // part of the line because the next write must carry it.
+// creatorSuffix names who added a task when that is not already the owner (an
+// unowned task always shows it; a claimed one only when someone else added it).
+func creatorSuffix(t core.Task) string {
+	if t.CreatedByName == "" || t.CreatedByName == t.OwnerName {
+		return ""
+	}
+	return "by=" + t.CreatedByName
+}
+
 func renderTask(t core.Task) string {
 	owner := "-"
 	if t.OwnerName != "" {
 		owner = t.OwnerName
 	}
 	line := fmt.Sprintf("%s  %-9s owner=%s v%d  %s", t.ID, t.Status, owner, t.Version, t.Title)
+	if by := creatorSuffix(t); by != "" {
+		line += "  " + by
+	}
 	if t.Status == core.TaskClaimed && !t.LeaseUntil.IsZero() {
 		line += "  lease_until=" + t.LeaseUntil.Local().Format(time.RFC3339)
 	}

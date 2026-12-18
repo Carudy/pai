@@ -52,7 +52,15 @@ type TaskStore interface {
 var _ TaskStore = (*sqliteStore)(nil)
 
 const taskColumns = `t.id, t.group_id, t.title, t.detail, t.status, COALESCE(t.owner_id, ''),
-COALESCE(s.name, ''), t.version, t.lease_until, t.priority, t.created_at, t.updated_at, t.closed_at`
+COALESCE(s.name, ''), COALESCE(t.created_by, ''), COALESCE(c.name, ''),
+t.version, t.lease_until, t.priority, t.created_at, t.updated_at, t.closed_at`
+
+// taskFrom is the FROM clause taskColumns needs: the owner and the creator are
+// each a session id resolved to its current name, so a rename is reflected and
+// a deleted session simply resolves to empty.
+const taskFrom = `FROM tasks t
+LEFT JOIN sessions s ON s.id = t.owner_id
+LEFT JOIN sessions c ON c.id = t.created_by`
 
 func (s *sqliteStore) CreateTask(t core.Task) (core.Task, error) {
 	t.Title = strings.TrimSpace(t.Title)
@@ -76,17 +84,16 @@ func (s *sqliteStore) CreateTask(t core.Task) (core.Task, error) {
 		t.ID = newID()
 	}
 	if _, err := s.db.Exec(`INSERT INTO tasks
-(id, group_id, title, detail, status, version, priority, created_at, updated_at)
-VALUES (?, ?, ?, ?, 'open', 1, ?, ?, ?)`,
-		t.ID, t.GroupID, t.Title, t.Detail, t.Priority, now, now); err != nil {
+(id, group_id, title, detail, status, version, priority, created_by, created_at, updated_at)
+VALUES (?, ?, ?, ?, 'open', 1, ?, ?, ?, ?)`,
+		t.ID, t.GroupID, t.Title, t.Detail, t.Priority, nullString(t.CreatedBy), now, now); err != nil {
 		return core.Task{}, fmt.Errorf("create task: %w", err)
 	}
 	return s.Task(t.ID)
 }
 
 func (s *sqliteStore) Task(id string) (core.Task, error) {
-	row := s.db.QueryRow(`SELECT `+taskColumns+`
-FROM tasks t LEFT JOIN sessions s ON s.id = t.owner_id WHERE t.id = ?`, id)
+	row := s.db.QueryRow(`SELECT `+taskColumns+` `+taskFrom+` WHERE t.id = ?`, id)
 	t, err := scanTask(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return core.Task{}, ErrNotFound
@@ -104,8 +111,7 @@ func (s *sqliteStore) Tasks(groupID string, statuses []core.TaskStatus, limit in
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	query := `SELECT ` + taskColumns + `
-FROM tasks t LEFT JOIN sessions s ON s.id = t.owner_id
+	query := `SELECT ` + taskColumns + ` ` + taskFrom + `
 WHERE t.group_id = ?`
 	args := []any{groupID}
 	if len(statuses) > 0 {
@@ -297,8 +303,7 @@ WHERE id IN (`+placeholders(len(ids))+`)`, append([]any{now.Unix()}, stringValue
 }
 
 func (s *sqliteStore) DueEscalations(groupID string, now time.Time) ([]core.Task, error) {
-	rows, err := s.db.Query(`SELECT `+taskColumns+`
-FROM tasks t LEFT JOIN sessions s ON s.id = t.owner_id
+	rows, err := s.db.Query(`SELECT `+taskColumns+` `+taskFrom+`
 WHERE t.group_id = ? AND (
   (t.status = 'blocked' AND t.updated_at <= ? AND t.escalated_blocked_at IS NULL)
   OR (t.status = 'orphaned' AND t.escalated_orphaned_at IS NULL)
@@ -347,7 +352,7 @@ func scanTask(row interface{ Scan(...any) error }) (core.Task, error) {
 		closed  sql.NullInt64
 	)
 	if err := row.Scan(&t.ID, &t.GroupID, &t.Title, &t.Detail, &status, &t.OwnerID, &t.OwnerName,
-		&t.Version, &lease, &t.Priority, &created, &updated, &closed); err != nil {
+		&t.CreatedBy, &t.CreatedByName, &t.Version, &lease, &t.Priority, &created, &updated, &closed); err != nil {
 		return core.Task{}, err
 	}
 	t.Status = core.TaskStatus(status)

@@ -280,7 +280,10 @@ function paintGroupBoard(tasks) {
     const status = text('span', t.status, 'task-status');
     status.dataset.status = t.status;
     row.append(status);
-    row.append(text('span', t.owner_name || '—', 'task-meta'));
+    // Show who added the task when that is not the owner (an unowned row always
+    // names its creator; a claimed one only when someone else added it).
+    const by = t.created_by_name && t.created_by_name !== t.owner_name ? ' · by ' + t.created_by_name : '';
+    row.append(text('span', (t.owner_name || '—') + by, 'task-meta'));
     row.append(text('span', 'v' + t.version, 'task-meta'));
     box.append(row);
   }

@@ -356,6 +356,9 @@ func (rt *Runtime) openWork() string {
 			break
 		}
 		line := fmt.Sprintf("- %s  %s  owner=%s  %s", t.ID, t.Status, ownerOrNone(t.OwnerName), t.Title)
+		if by := creatorSuffix(t); by != "" {
+			line += "  " + by
+		}
 		open = append(open, line)
 	}
 	if len(open) == 0 {

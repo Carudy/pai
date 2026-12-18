@@ -944,7 +944,9 @@ task_list    read the board, actionable first
 A claim is a lease, not a lock: an abandoned task becomes `orphaned` when the
 lease lapses and another member can take it. Every write carries the version it
 read, and a stale write is refused with the current version — the board never
-silently merges two members' edits. Adding a task alone wakes nobody (a member
+silently merges two members' edits. Each row also records the member that added
+it (`by=<name>` when that is not the owner), shown in the group board. Adding a
+task alone wakes nobody (a member
 sees the board only when its own work wakes it); give `task_add` an optional
 `assignee` naming a group member to wake that member with the task id, while the
 task stays unowned until someone claims it. When a task stays blocked for 30

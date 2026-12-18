@@ -61,7 +61,12 @@ type Task struct {
 	Status    TaskStatus `json:"status"`
 	OwnerID   string     `json:"owner_id,omitempty"`
 	OwnerName string     `json:"owner_name,omitempty"`
-	Version   int        `json:"version"`
+	// CreatedBy (immutable session id) and CreatedByName (resolved at read) name
+	// the member that added the task; owner is whoever claimed it. Host-assigned
+	// like OwnerID: a payload cannot claim someone else added a task.
+	CreatedBy     string `json:"created_by,omitempty"`
+	CreatedByName string `json:"created_by_name,omitempty"`
+	Version       int    `json:"version"`
 	// LeaseUntil is when an un-renewed claim becomes orphaned; zero means the task
 	// has no owner. The times are always present: a zero time is the signal, and
 	// encoding/json would not omit a struct field anyway.

@@ -118,7 +118,7 @@ func (t sessionTasks) Add(title, detail, assignee string, priority int) (core.Ta
 			return core.Task{}, err
 		}
 	}
-	task, err := ts.CreateTask(core.Task{GroupID: g.ID, Title: title, Detail: detail, Priority: priority})
+	task, err := ts.CreateTask(core.Task{GroupID: g.ID, Title: title, Detail: detail, Priority: priority, CreatedBy: selfID})
 	if err != nil {
 		return core.Task{}, err
 	}
@@ -304,9 +304,13 @@ func escalationText(t core.Task) string {
 	if owner == "" {
 		owner = "unowned"
 	}
-	if t.Status == core.TaskOrphaned {
-		return fmt.Sprintf("Task %s (%q) is orphaned: its lease expired or its owner left. It is claimable again.", t.ID, t.Title)
+	by := ""
+	if t.CreatedByName != "" && t.CreatedByName != owner {
+		by = ", added by " + t.CreatedByName
 	}
-	return fmt.Sprintf("Task %s (%q) has been blocked for %s (owner: %s). Check whether it needs help.",
-		t.ID, t.Title, core.BlockedEscalationAfter, owner)
+	if t.Status == core.TaskOrphaned {
+		return fmt.Sprintf("Task %s (%q) is orphaned: its lease expired or its owner left%s. It is claimable again.", t.ID, t.Title, by)
+	}
+	return fmt.Sprintf("Task %s (%q) has been blocked for %s (owner: %s%s). Check whether it needs help.",
+		t.ID, t.Title, core.BlockedEscalationAfter, owner, by)
 }

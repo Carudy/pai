@@ -82,6 +82,21 @@ func TestOpenWorkRestatesTheBoard(t *testing.T) {
 	if !strings.Contains(got, "owner=-") || !strings.Contains(got, "owner=me") {
 		t.Errorf("ownership should be readable:\n%s", got)
 	}
+	// Who added a task is restated next to the owner when they differ; when the
+	// owner is the creator (or nothing is recorded) the line stays as it was.
+	withCreator := taskRuntime(t, &fakeTasks{list: []core.Task{
+		{ID: "a", Status: core.TaskOpen, Title: "unowned", CreatedByName: "coord"},
+		{ID: "b", Status: core.TaskClaimed, Title: "same", OwnerName: "coord", CreatedByName: "coord"},
+		{ID: "c", Status: core.TaskClaimed, Title: "other", OwnerName: "hydro", CreatedByName: "coord"},
+	}}).openWork()
+	for _, want := range []string{"unowned  by=coord", "other  by=coord"} {
+		if !strings.Contains(withCreator, want) {
+			t.Errorf("creator not restated (%q):\n%s", want, withCreator)
+		}
+	}
+	if strings.Contains(withCreator, "same  by=") {
+		t.Errorf("creator repeated when it is the owner:\n%s", withCreator)
+	}
 	// The board is bounded: a crowded board cannot become a second conversation.
 	var many []core.Task
 	for i := 0; i < openWorkLimit+10; i++ {

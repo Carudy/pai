@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   detail                TEXT NOT NULL DEFAULT '',
   status                TEXT NOT NULL,
   owner_id              TEXT,
+  created_by            TEXT,
   version               INTEGER NOT NULL DEFAULT 1,
   lease_until           INTEGER,
   priority              INTEGER NOT NULL DEFAULT 50,
@@ -189,6 +190,10 @@ CREATE INDEX IF NOT EXISTS tasks_group ON tasks(group_id, status, priority);`); 
 	// An existing database predates the in-group description, so the column is
 	// added after the table exists: additive and defaulted, like the others.
 	if err := s.ensureColumn("group_members", "intro", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	// The member who added a task is part of the board, not just the wake event.
+	if err := s.ensureColumn("tasks", "created_by", "TEXT"); err != nil {
 		return err
 	}
 	// No worker survives the process, so a lease left by a crash is pending work.

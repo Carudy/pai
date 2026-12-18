@@ -723,6 +723,9 @@ func TestTaskAddAssigneeWakesTheMember(t *testing.T) {
 	if task.Status != core.TaskOpen || task.OwnerID != "" || task.GroupID != "g-hydro" {
 		t.Fatalf("assigned task = %+v, want an open, unowned task on the group board", task)
 	}
+	if task.CreatedBy != "c1" {
+		t.Fatalf("task creator = %q, want the caller's session id", task.CreatedBy)
+	}
 	events := backend.eventsSnapshot()
 	if len(events) != 1 {
 		t.Fatalf("events = %+v, want one assignment wake", events)
@@ -769,6 +772,24 @@ func TestTaskAddAssigneeWakesTheMember(t *testing.T) {
 		if task.Title == "x" || task.Title == "y" {
 			t.Fatalf("a refused add was stored: %+v", task)
 		}
+	}
+}
+
+// The creator is recorded on the task row (not only on the wake event) and the
+// escalation text names it when it is not the owner, so the lead can ask the
+// right member about stuck work.
+func TestEscalationNamesCreatorWhenNotOwner(t *testing.T) {
+	blocked := core.Task{ID: "t1", Title: "check", Status: core.TaskBlocked, OwnerName: "hydro", CreatedByName: "coord"}
+	if got := escalationText(blocked); !strings.Contains(got, "owner: hydro, added by coord") {
+		t.Fatalf("blocked text = %q", got)
+	}
+	same := core.Task{ID: "t1", Title: "check", Status: core.TaskBlocked, OwnerName: "coord", CreatedByName: "coord"}
+	if got := escalationText(same); strings.Contains(got, "added by") {
+		t.Fatalf("same owner/creator text repeats the name: %q", got)
+	}
+	orphaned := core.Task{ID: "t1", Title: "check", Status: core.TaskOrphaned, CreatedByName: "coord"}
+	if got := escalationText(orphaned); !strings.Contains(got, "added by coord") {
+		t.Fatalf("orphaned text = %q", got)
 	}
 }
 

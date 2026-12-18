@@ -2151,7 +2151,7 @@ async function verifyGroupPanel() {
   p.run("api = async path => { globalThis.groupCalls.push(path); return {" +
     "group:{name:'hydro',goal:'keep the gates safe',lead_name:'coord',members:2,max_members:8}," +
     "members:[{name:'coord',lead:true,role:'devops',state:'suspended',next_wake:'2026-10-30T02:00:00Z'},{name:'hydro',role:'coder',state:'stopped',intro:'watches the river level'}]," +
-    "tasks:[{id:'t1',title:'check the gate',status:'open',owner_name:'',version:1},{id:'t2',title:'dive team',status:'blocked',owner_name:'coord',version:3}]," +
+    "tasks:[{id:'t1',title:'check the gate',status:'open',owner_name:'',created_by_name:'coord',version:1},{id:'t2',title:'dive team',status:'blocked',owner_name:'coord',created_by_name:'coord',version:3}]," +
     "activity:[{at:'2026-10-30T01:05:00Z',kind:'inform',from:'hydro',detail:'level 3.8 m'}," +
     "{at:'2026-10-30T01:00:00Z',kind:'mail',from:'coord',to:'hydro',trace:'ab12cd34',detail:'gate schedule final?'}] }; }");
   await p.run("openGroup('hydro')");
@@ -2170,6 +2170,11 @@ async function verifyGroupPanel() {
   assert.match(board, /check the gate/, "the board lists tasks");
   assert.match(board, /blocked/, "task status is rendered");
   assert.match(board, /v3/, "the version is visible so a writer knows what it read");
+  // Who added a task is shown next to the owner when they differ (an unowned
+  // row always names its creator; t2's creator is also its owner).
+  assert.match(board, /by coord/, "the task creator is shown when it differs from the owner");
+  assert.equal(descendants(p.get('group-board')).filter(n => n.className === 'task-meta').map(n => n.textContent).join('|').includes('— · by coord'), true, 'an unowned task names who added it');
+  assert.equal(descendants(p.get('group-board')).filter(n => n.className === 'task-meta').map(n => n.textContent).join('|').includes('coord · by coord'), false, 'the creator is not repeated when it is the owner');
 
   // The timeline merges deliveries with reports, newest first.
   assert.equal(p.get('group-members-count').textContent, '2/8 member(s)', 'the roster head carries the count');
