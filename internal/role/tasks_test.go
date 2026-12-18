@@ -14,20 +14,22 @@ import (
 // fakeTasks is enough of the board to check the tool contract: payload decoding,
 // the observation the model reads, and what happens without a board.
 type fakeTasks struct {
-	added   []core.Task
-	claimed string
-	updated core.Task
-	status  string
-	list    []core.Task
-	err     error
+	added    []core.Task
+	assignee string
+	claimed  string
+	updated  core.Task
+	status   string
+	list     []core.Task
+	err      error
 }
 
-func (f *fakeTasks) Add(title, detail string, priority int) (core.Task, error) {
+func (f *fakeTasks) Add(title, detail, assignee string, priority int) (core.Task, error) {
 	if f.err != nil {
 		return core.Task{}, f.err
 	}
 	t := core.Task{ID: "t1", Title: title, Detail: detail, Priority: priority, Status: core.TaskOpen, Version: 1}
 	f.added = append(f.added, t)
+	f.assignee = assignee
 	return t, nil
 }
 
@@ -118,6 +120,21 @@ func TestTaskToolsAddClaimUpdateList(t *testing.T) {
 	}
 	if !strings.Contains(out, "task added") || !strings.Contains(out, "t1") {
 		t.Fatalf("add observation = %q", out)
+	}
+	if strings.Contains(out, "ASSIGNED") {
+		t.Fatalf("an unassigned add must not claim an assignee: %q", out)
+	}
+	// An assignee is passed through to the board and named in the observation so
+	// the model can see that a colleague was woken.
+	out, err = runTaskAdd(context.Background(), cfg, rt, "plan", []byte(`{"title":"check the gate","assignee":" hydro "}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ft.assignee != "hydro" {
+		t.Fatalf("assignee = %q, want hydro", ft.assignee)
+	}
+	if !strings.Contains(out, "ASSIGNED: hydro") {
+		t.Fatalf("assigned observation = %q", out)
 	}
 
 	out, err = runTaskClaim(context.Background(), cfg, rt, "start", []byte(`{"id":"t1"}`))

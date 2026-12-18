@@ -69,8 +69,14 @@ func (t sessionTasks) store() (TaskBackend, error) {
 	return ts, nil
 }
 
-func (t sessionTasks) Add(title, detail string, priority int) (core.Task, error) {
-	g, _, err := t.memberGroup()
+// Add puts a task on the caller's board. A non-empty assignee names a colleague
+// in the same group: the task is created unowned (any member still claims it),
+// and that colleague gets a durable peer event so it is woken about the task
+// instead of sitting idle until something else wakes it. The wake is refused
+// before the write when the assignee is not a member or the mailbox would
+// overflow, so a refused assignment never leaves a task behind.
+func (t sessionTasks) Add(title, detail, assignee string, priority int) (core.Task, error) {
+	g, selfID, err := t.memberGroup()
 	if err != nil {
 		return core.Task{}, err
 	}
@@ -78,7 +84,66 @@ func (t sessionTasks) Add(title, detail string, priority int) (core.Task, error)
 	if err != nil {
 		return core.Task{}, err
 	}
-	return ts.CreateTask(core.Task{GroupID: g.ID, Title: title, Detail: detail, Priority: priority})
+	assignee = strings.TrimSpace(assignee)
+	if assignee == t.from {
+		// Assigning to yourself is just capturing it: no wake, no peer to find.
+		assignee = ""
+	}
+	var targetID string
+	if assignee != "" {
+		if strings.HasPrefix(g.ID, "~-") {
+			return core.Task{}, errors.New("a solo board has no other member to assign")
+		}
+		groups, ok := t.m.backend.(GroupBackend)
+		if !ok {
+			return core.Task{}, errors.New("this host has no group directory")
+		}
+		members, err := groups.GroupMembers(g.ID)
+		if err != nil {
+			return core.Task{}, fmt.Errorf("read members of group %q: %w", g.Name, err)
+		}
+		for _, mem := range members {
+			if mem.Name == assignee && mem.SessionID != selfID {
+				targetID = mem.SessionID
+				break
+			}
+		}
+		if targetID == "" {
+			return core.Task{}, fmt.Errorf("assignee %q is not another member of group %q", assignee, g.Name)
+		}
+		if err := t.m.mailboxHasRoom(targetID, assignee); err != nil {
+			return core.Task{}, err
+		}
+		if err := t.m.admit(t.from, []string{assignee}, assignee); err != nil {
+			return core.Task{}, err
+		}
+	}
+	task, err := ts.CreateTask(core.Task{GroupID: g.ID, Title: title, Detail: detail, Priority: priority})
+	if err != nil {
+		return core.Task{}, err
+	}
+	if assignee != "" {
+		ev := core.Event{
+			Session: targetID, Class: core.EventPeer, Kind: "assignment",
+			Source: "session:" + t.from, Payload: assignmentText(task), At: time.Now(),
+			Trace: core.NewTrace(), Hops: 1, Priority: core.PriorityPeer,
+		}
+		if err := t.m.queueMail(assignee, ev); err != nil {
+			t.m.diag(Diagnostic{Session: assignee, Kind: "board", Subject: task.ID, Outcome: "failed",
+				Detail: "assignment not delivered: " + err.Error()})
+			return task, fmt.Errorf("task %s was added, but the assignment to %q was not delivered: %w", task.ID, assignee, err)
+		}
+		t.m.diag(Diagnostic{Session: assignee, Kind: "board", Subject: task.ID, Outcome: "assigned",
+			Detail: "by " + t.from})
+	}
+	return task, nil
+}
+
+// assignmentText is the wake body for a task assigned to a member. It is short
+// on purpose: the board holds the task, the event only says which one.
+func assignmentText(task core.Task) string {
+	return fmt.Sprintf("task %s assigned to you: %s\nRead the board with task_list, then claim it with task_claim.",
+		task.ID, task.Title)
 }
 
 func (t sessionTasks) Claim(id string) (core.Task, error) {

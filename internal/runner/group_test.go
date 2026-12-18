@@ -499,7 +499,7 @@ func TestSoloSessionKeepsItsOwnBoard(t *testing.T) {
 	m.backend = personalBackend{backend}
 	tasks := sessionTasks{m: m, from: "solo"}
 
-	task, err := tasks.Add("wire the archive", "", 0)
+	task, err := tasks.Add("wire the archive", "", "", 0)
 	if err != nil {
 		t.Fatalf("add on a personal board: %v", err)
 	}
@@ -665,7 +665,7 @@ func TestSessionTasksStayInTheGroup(t *testing.T) {
 	backend.seed("meteo", "m1", [][2]string{{"m1", "met"}})
 
 	tasks := sessionTasks{m: m, from: "hydro"}
-	task, err := tasks.Add("check the gate", "after the dive", 60)
+	task, err := tasks.Add("check the gate", "after the dive", "", 60)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -691,8 +691,84 @@ func TestSessionTasksStayInTheGroup(t *testing.T) {
 
 	// A host that offers no personal scope keeps the old rule: a session outside
 	// any group has no board at all.
-	if _, err := (sessionTasks{m: m, from: "solo"}).Add("x", "", 0); err == nil || !strings.Contains(err.Error(), "does not belong") {
+	if _, err := (sessionTasks{m: m, from: "solo"}).Add("x", "", "", 0); err == nil || !strings.Contains(err.Error(), "does not belong") {
 		t.Fatalf("ungrouped add = %v", err)
+	}
+}
+
+// Assigning a task to a colleague wakes that member with a durable peer
+// event; assigning to yourself or leaving it unassigned touches no one, and an
+// unknown/non-member assignee is refused before any write.
+func TestTaskAddAssigneeWakesTheMember(t *testing.T) {
+	m, backend := groupManager(t)
+	backend.seed("hydro", "c1", [][2]string{{"c1", "coord"}, {"h1", "hydro"}})
+	backend.seed("meteo", "m1", [][2]string{{"m1", "met"}})
+	for _, name := range []string{"coord", "hydro", "met"} {
+		stopResident(m, name)
+	}
+	tasks := sessionTasks{m: m, from: "coord"}
+
+	// Unassigned: a plain board entry, no event, no wake.
+	if _, err := tasks.Add("just a plan", "", "", 50); err != nil {
+		t.Fatal(err)
+	}
+	if got := backend.eventsSnapshot(); len(got) != 0 {
+		t.Fatalf("plain add queued %+v", got)
+	}
+
+	task, err := tasks.Add("check the gate", "after the dive", "hydro", 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != core.TaskOpen || task.OwnerID != "" || task.GroupID != "g-hydro" {
+		t.Fatalf("assigned task = %+v, want an open, unowned task on the group board", task)
+	}
+	events := backend.eventsSnapshot()
+	if len(events) != 1 {
+		t.Fatalf("events = %+v, want one assignment wake", events)
+	}
+	ev := events[0]
+	if ev.Class != core.EventPeer || ev.Kind != "assignment" || ev.Session != "h1" || ev.Source != "session:coord" {
+		t.Fatalf("event = %+v", ev)
+	}
+	if !strings.Contains(ev.Payload, task.ID) || !strings.Contains(ev.Payload, "check the gate") {
+		t.Fatalf("assignment payload = %q", ev.Payload)
+	}
+	if ev.Hops != 1 || ev.Trace == "" {
+		t.Fatalf("event trace/hops = %q/%d", ev.Trace, ev.Hops)
+	}
+	if got := mailWakeReason(ev); got != "task assigned by coord" {
+		t.Fatalf("wake reason = %q", got)
+	}
+
+	// Assigning to yourself is just capturing it: no event.
+	if _, err := tasks.Add("mine", "", "coord", 50); err != nil {
+		t.Fatal(err)
+	}
+	if got := backend.eventsSnapshot(); len(got) != 1 {
+		t.Fatalf("self-assignment queued %+v", got)
+	}
+
+	// An unknown name and a member of another group are refused, and nothing is
+	// written for the refused add.
+	if _, err := tasks.Add("x", "", "nobody", 50); err == nil || !strings.Contains(err.Error(), "not another member") {
+		t.Fatalf("unknown assignee = %v", err)
+	}
+	if _, err := tasks.Add("y", "", "met", 50); err == nil || !strings.Contains(err.Error(), "not another member") {
+		t.Fatalf("cross-group assignee = %v", err)
+	}
+	// Neither refused add reached the store or queued a wake.
+	if got := len(backend.eventsSnapshot()); got != 1 {
+		t.Fatalf("refused adds queued events: %+v", backend.eventsSnapshot())
+	}
+	listed, err := tasks.List("", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range listed {
+		if task.Title == "x" || task.Title == "y" {
+			t.Fatalf("a refused add was stored: %+v", task)
+		}
 	}
 }
 

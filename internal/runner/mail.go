@@ -341,6 +341,9 @@ func mailWakeReason(ev core.Event) string {
 	if ev.Kind == "broadcast" {
 		return "group broadcast from " + from
 	}
+	if ev.Kind == "assignment" {
+		return "task assigned by " + from
+	}
 	return "mail from " + from
 }
 

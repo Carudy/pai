@@ -1113,6 +1113,10 @@ func renderSituation(wake core.Wake, open []openItem) string {
 		case ev.Class == core.EventPeer && ev.Kind == "escalation":
 			// Host-written, so it is stated rather than attributed.
 			fmt.Fprintf(&b, "- board escalation: %s\n", boundedPayload(ev.Payload, "check the board"))
+		case ev.Class == core.EventPeer && ev.Kind == "assignment":
+			// Host-written on behalf of a colleague; the body is also recorded as a
+			// KindMail turn, so naming the assigner here keeps provenance visible.
+			fmt.Fprintf(&b, "- task assigned by %q: %s\n", strings.TrimPrefix(ev.Source, "session:"), boundedPayload(ev.Payload, "check the board"))
 		default:
 			fmt.Fprintf(&b, "- [%s] %s: %s\n", ev.Class, ev.Source, boundedPayload(ev.Payload, ""))
 		}

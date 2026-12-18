@@ -10,7 +10,7 @@
 
 name        = "task_add"
 brief       = "add a task to the group board"
-shape       = "{\"title\": \"<short>\", \"detail\": \"<optional longer>\", \"priority\": <1-100, optional>}"
+shape       = "{\"title\": \"<short>\", \"detail\": \"<optional longer>\", \"assignee\": \"<member name, optional>\", \"priority\": <1-100, optional>}"
 description = '''
 Put one unit of work on your group's board so a colleague can pick it up, or so
 the team can see it is planned. A task has a short title and optional detail;
@@ -24,11 +24,19 @@ record the outcome instead.
 Create it, then claim it if you are starting now, so two members cannot work the
 same item. To change a task later, use `task_update` with the version you read;
 the board rejects a stale write rather than merging it.
+
+Adding a task does not wake anyone — a member only sees the board when its own
+work wakes it. To hand work to a specific colleague now, set `"assignee"` to a
+member name from your Group roster: the task is still created unowned (they must
+claim it), and that member is woken with the task id. Assigning to yourself does
+nothing extra; an unknown or non-member assignee is refused and nothing is
+written.
 '''
 schema = '''
 {
   "title":    "short, specific title (required)",
   "detail":   "optional context, acceptance criteria, links",
+  "assignee": "optional member name; wakes that member about the new task",
   "priority": "1-100, default 50; higher is more urgent"
 }
 '''

@@ -6,7 +6,10 @@ import "time"
 // resolves its group, so the model names a task id and never a session: ownership
 // and the group edge are checked where they are known, not in the payload.
 type Tasks interface {
-	Add(title, detail string, priority int) (Task, error)
+	// Add puts a task on the caller's board. A non-empty assignee names a
+	// colleague who is woken about it; the task itself is still unowned until
+	// that member (or anyone) claims it, so the board stays the source of truth.
+	Add(title, detail, assignee string, priority int) (Task, error)
 	Claim(id string) (Task, error)
 	Update(id string, expectVersion int, status TaskStatus, note string) (Task, error)
 	List(status TaskStatus, limit int) ([]Task, error)

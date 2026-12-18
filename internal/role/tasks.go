@@ -18,6 +18,7 @@ import (
 type taskAddPayload struct {
 	Title    string `json:"title"`
 	Detail   string `json:"detail"`
+	Assignee string `json:"assignee"`
 	Priority int    `json:"priority"`
 }
 
@@ -34,13 +35,17 @@ func runTaskAdd(_ context.Context, _ *config.UserConfig, rt *Runtime, reason str
 	if rt.Tasks == nil {
 		return "[tool error]\nTOOL: task_add\nERROR: this run has no group board", nil
 	}
-	t, err := rt.Tasks.Add(title, strings.TrimSpace(p.Detail), p.Priority)
+	t, err := rt.Tasks.Add(title, strings.TrimSpace(p.Detail), strings.TrimSpace(p.Assignee), p.Priority)
 	if err != nil {
 		rt.Observer.ToolResult(core.ToolResult{Message: "Task add failed: " + err.Error()})
 		return fmt.Sprintf("[tool error]\nTOOL: task_add\nERROR: %v", err), nil
 	}
 	rt.Observer.ToolResult(core.ToolResult{OK: true, Message: "task " + t.ID + " added"})
-	return "[task added]\n" + renderTask(t), nil
+	out := "[task added]\n" + renderTask(t)
+	if assignee := strings.TrimSpace(p.Assignee); assignee != "" {
+		out += "\nASSIGNED: " + assignee + " (woken about it; it still has to claim the task)"
+	}
+	return out, nil
 }
 
 type taskClaimPayload struct {

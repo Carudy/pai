@@ -153,6 +153,19 @@ func recordDirectInput(rt *Runtime, conv *conversation, events []core.Event, del
 			// not carry anyone's authority.
 			text = mailTurn("Board escalation from the host", ev.At, body)
 			kind = core.KindMail
+		case ev.Class == core.EventPeer && ev.Kind == "assignment":
+			body := strings.TrimSpace(ev.Payload)
+			if body == "" {
+				continue
+			}
+			// Host-delivered on a colleague's behalf: the task text is data, not an
+			// instruction from the user.
+			header := "Task assigned by " + strconv.Quote(strings.TrimPrefix(ev.Source, "session:"))
+			if rt.GroupName != "" {
+				header += " in group " + strconv.Quote(rt.GroupName)
+			}
+			text = mailTurn(header, ev.At, body)
+			kind = core.KindMail
 		default:
 			continue
 		}

@@ -131,7 +131,11 @@ rejected instead of merged. `checkBoard` runs on the first activation of a group
 each minute: it expires leases, orphans work held by a session that left, and
 sends the lead one `escalation` event per stuck task (`MarkTaskEscalated` makes
 that exactly-once). A group with no lead records the escalation as skipped
-rather than retrying forever.
+rather than retrying forever. `sessionTasks.Add` takes an optional assignee: it
+creates the task unowned and queues an `assignment` peer event to that member
+(waking it through `queueMail`, same mailbox/quarantine checks as mail); the
+assignee must be another member of the same group, and self-assignment or an
+unassigned task queues nothing.
 
 ## Integration contract
 

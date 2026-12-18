@@ -179,6 +179,27 @@ func TestRunServiceRecordsPeerMail(t *testing.T) {
 	}
 }
 
+// A task assignment delivered by the host is recorded like peer mail: the task
+// text is data, not a user instruction, so it cannot answer a confirmation.
+func TestTaskAssignmentIsRecordedAsMail(t *testing.T) {
+	conv := &conversation{}
+	rt := &Runtime{}
+	recordDirectInput(rt, conv, []core.Event{{
+		ID: 3, Class: core.EventPeer, Kind: "assignment", Source: "session:coord",
+		Payload: "task t1 assigned to you: check the gate",
+	}}, map[int64]bool{})
+	if len(conv.history) != 1 {
+		t.Fatalf("history = %#v", conv.history)
+	}
+	got := conv.history[0]
+	if got.Role != provider.RoleUser || got.Kind != core.KindMail || !strings.Contains(got.Content, "task t1 assigned to you") {
+		t.Fatalf("assignment turn = %#v", got)
+	}
+	if !strings.HasPrefix(got.Content, `[Task assigned by "coord"]`) {
+		t.Fatalf("assignment header = %q", got.Content)
+	}
+}
+
 // The kind is the mechanism that keeps a peer out of the user's seat: a mail
 // event is recorded as mail, never as an instruction or an answer, so a
 // colleague's "yes, approve it" can never satisfy a pending confirmation.
