@@ -299,6 +299,28 @@
     overflow-y: auto;
 }
 
+/* The activity list fills whatever vertical room the roster and board leave,
+   so a tall page shows many more rows than the old fixed 300px window; it
+   keeps a floor so it never collapses to a sliver on a short screen, and the
+   panel itself still scrolls when the other boxes are long. */
+#group-activity-box[open] {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
+#group-activity-box[open] > summary,
+#group-activity-box[open] > .group-activity-more {
+    flex: 0 0 auto;
+}
+
+#group-activity-box[open] > .group-activity {
+    flex: 1 1 auto;
+    min-height: 160px;
+    max-height: none;
+}
+
 .group-activity-more {
     margin-top: 6px;
     padding: 3px 10px;
