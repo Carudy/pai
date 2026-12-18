@@ -88,7 +88,7 @@ func commands() []command {
 			name:    "group",
 			aliases: []string{"groups"},
 			summary: "Manage groups of service sessions",
-			usage:   "pai group <list|show|create|add|rm-member|start|stop|rm> [args]",
+			usage:   "pai group <list|show|create|add|rm-member|intro|lead|start|stop|rm> [args]",
 			help:    groupHelp,
 			run:     runGroupCmd,
 		},

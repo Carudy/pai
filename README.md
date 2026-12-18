@@ -954,7 +954,7 @@ minutes, or loses its owner, the host tells the group's lead once (if a lead is
 set).
 
 Groups are managed from the CLI or the browser. Terminal writes (`create`,
-`add`, `rm-member`, `rm`, `start`, `stop`) need the store to be unlocked, so stop
+`add`, `rm-member`, `lead`, `rm`, `start`, `stop`) need the store to be unlocked, so stop
 `pai serve` first; the browser writes the same directory through the server, so it
 works while PAI is running. Reads (`pai group ls/show`, `pai session ls/show`,
 `pai service ls/show`) fall back to the running server, so you can inspect the

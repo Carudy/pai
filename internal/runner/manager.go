@@ -946,6 +946,19 @@ func (m *Manager) Delete(name string) error {
 		sessionID = r.id
 	}
 	m.mu.Unlock()
+	// A session that never became resident still has an id in the directory, and
+	// the lead guard below must not depend on residency: look it up when the
+	// in-memory resident record has none.
+	if sessionID == "" {
+		if metas, err := m.backend.List(); err == nil {
+			for _, meta := range metas {
+				if meta.Name == name {
+					sessionID = meta.ID
+					break
+				}
+			}
+		}
+	}
 	// Leading a group is an address other members still hold. Reads tolerate a
 	// dangling lead, but silently leaving one behind is worse than asking the
 	// operator to decide, so the delete is refused with the way out in the message.

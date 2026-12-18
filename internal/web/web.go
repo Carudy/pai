@@ -651,7 +651,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				respond(w, 201, view)
-			case "add", "remove", "intro":
+			case "add", "remove", "intro", "lead":
 				if strings.TrimSpace(body.Session) == "" {
 					fail(w, 400, "session is required")
 					return
@@ -663,6 +663,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					view, err = h.manager.AddGroupMember(body.Name, body.Session)
 				case "remove":
 					view, err = h.manager.RemoveGroupMember(body.Name, body.Session)
+				case "lead":
+					view, err = h.manager.SetGroupLead(body.Name, body.Session)
 				default:
 					// Bound before the manager so a 400 names the limit, not the store.
 					intro, invalid := config.NormalizeMemberIntro(body.Intro)
@@ -697,7 +699,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 				respond(w, 200, map[string]bool{"ok": true})
 			default:
-				fail(w, 400, "action must be create, add, remove, intro, start, stop, or delete")
+				fail(w, 400, "action must be create, add, remove, intro, lead, start, stop, or delete")
 			}
 		default:
 			w.Header().Set("Allow", "GET, POST")

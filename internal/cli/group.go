@@ -24,6 +24,7 @@ func groupHelp() string {
   create, new --file F         Create a group from a manifest
   add <group> <session>        Add an existing service session to a group
   rm-member <group> <session>  Remove a member (the lead cannot be removed)
+  lead <group> <session>       Make a member the group's lead (escalation address)
   intro <group> <session> [t]  Describe what a member does (empty text clears it)
   start, enable <group>        Resume every member service
   stop, disable <group>        Stop every member service
@@ -77,6 +78,12 @@ func runGroupCmd(_ context.Context, args []string, stdout io.Writer, log *tui.Lo
 			return 1
 		}
 		return groupRemoveMember(args[1], args[2], stdout, log)
+	case "lead", "set-lead":
+		if len(args) < 3 {
+			log.Errorf("Usage: pai group lead <group> <session>\n")
+			return 1
+		}
+		return groupSetLead(args[1], args[2], stdout, log)
 	case "intro", "describe":
 		if len(args) < 3 {
 			log.Errorf("Usage: pai group intro <group> <session> [text]\n")
@@ -109,7 +116,7 @@ func runGroupCmd(_ context.Context, args []string, stdout io.Writer, log *tui.Lo
 		fmt.Fprintln(stdout, groupHelp())
 		return 0
 	default:
-		log.Errorf("Unknown group command %q; try: list | show | create | add | rm-member | start | stop | rm\n", args[0])
+		log.Errorf("Unknown group command %q; try: list | show | create | add | rm-member | lead | start | stop | rm\n", args[0])
 		return 1
 	}
 }
@@ -466,6 +473,33 @@ func groupRemoveMember(group, name string, stdout io.Writer, log *tui.Logger) in
 		return 1
 	}
 	fmt.Fprintf(stdout, "removed %s from group %s; the session itself is unchanged\n", name, group)
+	return 0
+}
+
+// groupSetLead hands the escalation address to another member. The lead is only
+// an address, so it can move without deleting the group (which would drop its
+// board); the target must already be a member.
+func groupSetLead(group, name string, stdout io.Writer, log *tui.Logger) int {
+	store, gs, ok := openGroupStore(log)
+	if !ok {
+		return 1
+	}
+	defer store.Close()
+	g, found, ok := groupByName(gs, group)
+	if !ok || !found {
+		log.Errorf("Error: group %q not found\n", group)
+		return 1
+	}
+	meta, err := store.Get(name)
+	if err != nil {
+		log.Errorf("Error: %q is not a session\n", name)
+		return 1
+	}
+	if err := gs.SetGroupLead(g.ID, meta.Meta.ID); err != nil {
+		log.Errorf("Error making %s the lead of %s: %v\n", name, group, err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "%s is now the lead of group %s\n", name, group)
 	return 0
 }
 

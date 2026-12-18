@@ -239,9 +239,10 @@ function paintGroupMembers(members) {
     row.append(text('span', m.role || '—', 'group-member-meta'));
     row.append(text('span', serviceStateLabel(m.state || 'stored'), 'session-state'));
     row.append(text('span', m.next_wake ? formatWakeShort(m.next_wake) : '—', 'group-member-meta'));
-    // Two row actions in one cell: describe what the member does here, and remove
-    // it. The lead is the group's escalation address, so the store refuses to
-    // remove it; say so on the control instead of letting the click fail.
+    // Row actions in one cell: describe what the member does here, remove it, and
+    // (for a non-lead) hand it the escalation address. The lead is the group's
+    // escalation address, so the store refuses to remove it; say so on the
+    // control instead of letting the click fail.
     const actions = text('span', '', 'group-member-actions');
     const describe = text('button', '✎', 'group-member-edit');
     describe.type = 'button';
@@ -253,6 +254,16 @@ function paintGroupMembers(members) {
     remove.title = m.lead ? 'The lead cannot be removed; delete the group or make another member the lead' : 'Remove ' + m.name + ' from this group';
     remove.onclick = () => removeGroupMember(groupName, m.name).catch(error);
     actions.append(describe, remove);
+    // A member that is not the lead can take over the escalation address without
+    // deleting the group (which would drop its board). Appended after remove so
+    // the existing actions keep their positions.
+    if (!m.lead) {
+      const lead = text('button', '★', 'group-member-lead');
+      lead.type = 'button';
+      lead.title = 'Make ' + m.name + ' the lead of this group';
+      lead.onclick = () => makeGroupLead(groupName, m.name).catch(error);
+      actions.append(lead);
+    }
     row.append(actions);
     // The description is the operator's own text about this team, so it reads as a
     // note under the row rather than as another column.

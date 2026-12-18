@@ -2234,9 +2234,24 @@ async function verifyGroupWrites() {
   assert.equal(p.get('group-create-panel').hidden, true, 'a successful create closes the dialog');
   assert.equal(p.run('groupName'), 'hydro', 'the new group opens');
 
-  // The roster's last cell holds describe + remove; the lead is inert for removal.
+  // The roster's last cell holds describe + remove (+ make-lead for a non-lead);
+  // the lead is inert for removal.
   assert.equal(p.get('group-members').children[1].children[4].children[1].disabled, true, 'the lead cannot be removed');
+  assert.equal(p.get('group-members').children[1].children[4].children.length, 2, 'the lead offers no make-lead button');
   assert.equal(p.get('group-members').children[2].children[4].children[1].disabled, false, 'a member offers removal');
+  assert.equal(descendants(p.get('group-members').children[2].children[4]).some(n => n.className === 'group-member-lead'), true, 'a non-lead offers make-lead');
+  // Borrow the same api spy the rest of this test uses; restore it afterwards so
+  // the later steps keep its return values.
+  const writesBeforeLead = p.run('groupWrites.length');
+  await p.run("makeGroupLead('hydro','hydro')");
+  // loadGroups() runs after the write and logs a bodyless sessions read last, so
+  // find the lead write by action rather than taking the tail of the log.
+  const leadWrite = JSON.parse(p.run('JSON.stringify(groupWrites.find(e => e[1] && e[1].action === "lead"))'));
+  assert.ok(leadWrite, 'a lead write was sent');
+  assert.deepEqual([leadWrite[0], leadWrite[1].action, leadWrite[1].session], ['group', 'lead', 'hydro'], 'make-lead posts the lead action');
+  // Drop the entries this probe added so the positional assertions below keep
+  // addressing the writes they were written against.
+  p.run('groupWrites.length = ' + writesBeforeLead);
   assert.equal(p.get('group-start').disabled, false, 'the group can be started');
   assert.equal(p.get('group-stop').disabled, false, 'and stopped');
 

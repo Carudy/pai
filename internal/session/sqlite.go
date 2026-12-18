@@ -196,6 +196,11 @@ CREATE INDEX IF NOT EXISTS tasks_group ON tasks(group_id, status, priority);`); 
 	if err := s.ensureColumn("tasks", "created_by", "TEXT"); err != nil {
 		return err
 	}
+	// A group whose lead session is gone has no escalation address: clear the
+	// dangling pointer so the sweep reports "no lead" instead of naming nobody.
+	if _, err := s.db.Exec(`UPDATE groups SET lead_id = '' WHERE lead_id <> '' AND NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.id = groups.lead_id)`); err != nil {
+		return err
+	}
 	// No worker survives the process, so a lease left by a crash is pending work.
 	if err := s.ResetLeases(); err != nil {
 		return err
@@ -808,6 +813,17 @@ func (s *sqliteStore) Rename(oldName, newName string) error {
 }
 
 func (s *sqliteStore) Delete(name string) error {
+	// A group's lead is an address its members still hold; deleting it would leave
+	// the group pointing at nobody. Guard here too, so a write path that skips the
+	// manager (or a session that never became resident) cannot bypass it.
+	var leadGroup string
+	err := s.db.QueryRow(`SELECT g.name FROM groups g JOIN sessions s ON s.id = g.lead_id WHERE s.name = ?`, name).Scan(&leadGroup)
+	if err == nil {
+		return fmt.Errorf("%s leads group %q; delete the group or choose another lead first", name, leadGroup)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	res, err := s.db.Exec(`DELETE FROM sessions WHERE name = ?`, name)
 	if err != nil {
 		return err

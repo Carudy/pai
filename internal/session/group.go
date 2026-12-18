@@ -40,6 +40,10 @@ type GroupStore interface {
 	// member does in this group; an empty string clears it. It is per membership,
 	// not per session: the same session's in-group job is about this team.
 	SetGroupMemberIntro(groupID, sessionID, intro string) error
+	// SetGroupLead hands the escalation hint to an existing member of the same
+	// group. The lead is only an address (escalations go to it), so one member
+	// can hand it over without deleting the group and its board.
+	SetGroupLead(groupID, sessionID string) error
 	// DeleteGroup removes the directory rows. Member sessions and their
 	// transcripts are untouched.
 	DeleteGroup(name string) error
@@ -336,6 +340,26 @@ func (s *sqliteStore) RemoveGroupMember(groupID, sessionID string) error {
 		return errors.New("the lead cannot be removed; delete the group or make another member the lead")
 	}
 	res, err := s.db.Exec(`DELETE FROM group_members WHERE group_id = ? AND session_id = ?`, groupID, sessionID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SetGroupLead points the group's lead_id at a member; a non-member is refused
+// so the escalation address can never point outside the roster.
+func (s *sqliteStore) SetGroupLead(groupID, sessionID string) error {
+	var member int
+	if err := s.db.QueryRow(`SELECT COUNT(1) FROM group_members WHERE group_id = ? AND session_id = ?`, groupID, sessionID).Scan(&member); err != nil {
+		return err
+	}
+	if member == 0 {
+		return fmt.Errorf("%w: not a member of the group", ErrNotFound)
+	}
+	res, err := s.db.Exec(`UPDATE groups SET lead_id = ? WHERE id = ?`, sessionID, groupID)
 	if err != nil {
 		return err
 	}

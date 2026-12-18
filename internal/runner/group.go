@@ -168,6 +168,22 @@ func (m *Manager) SetGroupMemberIntro(group, session, intro string) (GroupView, 
 	return m.GroupView(group)
 }
 
+// SetGroupLead hands a group's escalation hint to an existing member. The lead
+// is only an address, so it can move without deleting the group; every member's
+// prompt head is refreshed because the roster's lead marker changed.
+func (m *Manager) SetGroupLead(group, session string) (GroupView, error) {
+	admin, ok := m.backend.(GroupAdminBackend)
+	if !ok {
+		return GroupView{}, errors.New("this host cannot edit groups")
+	}
+	if err := admin.SetGroupLead(group, session); err != nil {
+		return GroupView{}, err
+	}
+	m.diag(Diagnostic{Session: group, Kind: "group", Subject: session, Outcome: "lead"})
+	m.reloadGroupMembers(group)
+	return m.GroupView(group)
+}
+
 // StartGroup resumes every member's schedule and StopGroup pauses it. Both are
 // loops over the roster, not a group lifecycle: a group still schedules nothing
 // of its own, so there is no group-level state to persist. A member that refuses

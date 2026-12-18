@@ -122,6 +122,29 @@ intro = "watches the river level"
 		t.Fatalf("the lead was removed: %s", out.String())
 	}
 
+	// The escalation address is handed over, not tied to whoever created the
+	// group: `lead` makes another member the lead, show reflects it, and the
+	// former lead is then removable.
+	out.Reset()
+	if code := runGroupCmd(context.Background(), []string{"lead", "hydro", "hydro"}, &out, log); code != 0 {
+		t.Fatalf("group lead: %s", out.String())
+	}
+	if !strings.Contains(out.String(), "hydro is now the lead of group hydro") {
+		t.Fatalf("lead output = %q", out.String())
+	}
+	out.Reset()
+	runGroupCmd(context.Background(), []string{"show", "hydro"}, &out, log)
+	if !strings.Contains(out.String(), "lead:        hydro") {
+		t.Fatalf("show does not name the new lead:\n%s", out.String())
+	}
+	if code := runGroupCmd(context.Background(), []string{"lead", "hydro", "nobody"}, &out, log); code == 0 {
+		t.Fatalf("an unknown session became lead: %s", out.String())
+	}
+	// Hand it back so the rest of the test still exercises lead-protected removal.
+	if code := runGroupCmd(context.Background(), []string{"lead", "hydro", "coord"}, &out, log); code != 0 {
+		t.Fatalf("group lead back: %s", out.String())
+	}
+
 	// The board is rendered with the group, so an operator sees stuck work.
 	boardStore, err := session.Open()
 	if err != nil {

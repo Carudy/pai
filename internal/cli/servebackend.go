@@ -177,6 +177,15 @@ func (b *serveBackend) SetGroupMemberIntro(group, name, intro string) error {
 	})
 }
 
+// SetGroupLead hands the group's escalation address to an existing member.
+func (b *serveBackend) SetGroupLead(group, name string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.memberTarget(group, name, func(store session.GroupStore, groupID, sessionID string) error {
+		return store.SetGroupLead(groupID, sessionID)
+	})
+}
+
 // memberTarget resolves the (group, session) names a write addresses and calls op
 // with their ids. Both writes share it so "group not found" and "not a session"
 // read the same everywhere.

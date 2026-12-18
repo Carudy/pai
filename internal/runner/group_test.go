@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -214,6 +215,29 @@ func (b *groupTestBackend) RemoveGroupMember(group, member string) error {
 	b.members[g.ID] = kept
 	delete(b.bySession, id)
 	g.Members = len(kept)
+	b.groups[group] = g
+	return nil
+}
+
+func (b *groupTestBackend) SetGroupLead(group, member string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	g, ok := b.groups[group]
+	if !ok {
+		return errors.New("group not found")
+	}
+	id := b.idsBySession[member]
+	found := false
+	for _, mem := range b.members[g.ID] {
+		if mem.SessionID == id {
+			found = true
+			break
+		}
+	}
+	if id == "" || !found {
+		return fmt.Errorf("not a member of the group")
+	}
+	g.LeadID, g.LeadName = id, member
 	b.groups[group] = g
 	return nil
 }

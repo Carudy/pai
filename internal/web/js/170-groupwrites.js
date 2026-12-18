@@ -155,6 +155,14 @@ async function addGroupMember() {
   await loadGroups().catch(() => {});
 }
 
+async function makeGroupLead(group, member) {
+  if (!group || !member) return;
+  if (!confirm('Make "' + member + '" the lead of group "' + group + '"? Escalations will go to it.')) return;
+  const view = await api('group', {action:'lead', name:group, session:member});
+  if (group === groupName) { groupView = view; paintGroup(); }
+  await loadGroups().catch(() => {});
+}
+
 async function removeGroupMember(group, member) {
   if (!group || !member) return;
   if (!confirm('Remove "' + member + '" from group "' + group + '"? The session and its history are kept.')) return;

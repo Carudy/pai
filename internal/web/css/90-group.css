@@ -239,6 +239,21 @@
     color: var(--red);
 }
 
+/* Making a member the lead: the same quiet glyph family, accent on hover. */
+.group-member-lead {
+    border: 0;
+    background: none;
+    padding: 0 2px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.group-member-lead:hover {
+    color: var(--accent);
+}
+
 .group-member-remove:disabled {
     opacity: 0.3;
     cursor: default;

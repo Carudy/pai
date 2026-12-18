@@ -2066,6 +2066,25 @@ func (b *groupAdminAPI) DeleteGroup(name string) error {
 	return nil
 }
 
+// SetGroupLead hands the escalation address to a member, like the store.
+func (b *groupAdminAPI) SetGroupLead(group, session string) error {
+	g := b.groups[group]
+	found := false
+	for _, m := range b.members[group] {
+		if m.Name == session {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return runner.ErrNotFound
+	}
+	g.LeadID = "id-" + session
+	b.groups[group] = g
+	b.calls = append(b.calls, "lead "+group+" "+session)
+	return nil
+}
+
 // SetGroupMemberIntro records the description on the roster row, like the store.
 func (b *groupAdminAPI) SetGroupMemberIntro(group, session, intro string) error {
 	for i, m := range b.members[group] {
@@ -2226,6 +2245,23 @@ func TestGroupIntroAndStateAPI(t *testing.T) {
 	}
 	if w := post(`{"action":"intro","name":"hydro","session":"hydro","intro":"` + strings.Repeat("x", 201) + `"}`); w.Code != http.StatusBadRequest {
 		t.Fatalf("over-long intro = %d, want 400", w.Code)
+	}
+
+	// The escalation address moves by the same one-action endpoint: a member
+	// takes over, an unknown session is refused.
+	w = post(`{"action":"lead","name":"hydro","session":"coord"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("lead: %d %s", w.Code, w.Body.String())
+	}
+	var handover runner.GroupView
+	if err := json.Unmarshal(w.Body.Bytes(), &handover); err != nil {
+		t.Fatal(err)
+	}
+	if handover.Group.LeadID != "id-coord" {
+		t.Fatalf("lead after handover = %q, want id-coord", handover.Group.LeadID)
+	}
+	if w := post(`{"action":"lead","name":"hydro","session":"missing"}`); w.Code == http.StatusOK {
+		t.Fatalf("an unknown session became lead: %d %s", w.Code, w.Body.String())
 	}
 
 	// hydro is a resident service (started at startup) and coord is not: stopping

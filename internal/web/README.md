@@ -287,7 +287,7 @@ rejected; there is no URL authentication.
 - `GET /api/group/activity?name=...&limit=...`: `{"activity": [...]}` — the same
   rows over a wider window, for the panel's **Show more**. The limit defaults to
   10 and is clamped to 100; the roster and board are not re-read.
-- `POST /api/group`: `{ "action": "create" | "add" | "remove" | "intro" | "start" | "stop"
+- `POST /api/group`: `{ "action": "create" | "add" | "remove" | "intro" | "lead" | "start" | "stop"
   | "delete", "name": "<group>", "goal": "...", "lead": "<session>", "members": [...] ,
   "max_members": 8, "session": "<session>", "intro": "..." }`. `create` returns 201
   with the new view, `add`, `remove`, and `intro` return 200 with the updated one,
