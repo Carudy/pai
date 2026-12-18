@@ -159,7 +159,12 @@
        and in the rows, or the columns drift apart. The action column is the one
        that used to be auto: the head had no buttons, so its first four tracks
        got the width the rows gave to the two glyphs and nothing lined up. */
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 9ch 11ch 5ch;
+    /* The last track holds the row actions: describe, remove and (for a
+       non-lead) make-lead are three glyphs now, so a fixed 5ch was narrower
+       than the buttons and the ellipsis rule clipped the first one. It stays a
+       fixed width rather than auto so the head and every row resolve the same
+       track, and is sized for three buttons. */
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 9ch 11ch 8ch;
     gap: 10px;
     align-items: baseline;
     padding: 6px 0;
@@ -186,8 +191,10 @@
     white-space: nowrap;
 }
 
-/* Two quiet row actions share the last cell: describe, then remove. */
-.group-member-actions {
+/* The row actions share the last cell: describe, remove, and make-lead for a
+   non-lead. The generic `> span` ellipsis rule (higher specificity) would clip
+   them, so overflow is restored here explicitly. */
+.group-member > .group-member-actions {
     display: flex;
     gap: 2px;
     justify-content: flex-end;
