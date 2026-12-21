@@ -101,6 +101,13 @@ func (w *worker) emitLocked(kind string, data any) {
 			}
 			w.m.diagLocked(Diagnostic{Session: w.name, Kind: "prompt", Outcome: p.Kind, Detail: detail})
 		}
+	case StateBusy, StateAwaiting, StateStopped:
+		// A chat worker is not driven by the service scheduler, so it has no
+		// activation diagnostic; without one the sidebar could never learn that
+		// a chat row started or stopped working.
+		if w.mode != ModeService {
+			w.m.diagLocked(Diagnostic{Session: w.name, Kind: "session", Outcome: kind})
+		}
 	}
 	for ch := range w.m.activities {
 		select {

@@ -607,13 +607,16 @@ side panels fold at every width and their width can be dragged and is remembered
 (`pai.sidebarWidth`, `pai.activityWidth`).
 
 The session list holds both kinds at once. A resident session is named in a
-warmer colour than a chat session, and its live state is a dot on the name line
-with the state and next wake in the row's tooltip: `/api/sessions` reports a
-prepared worker's state instead of the state the last activation ended in, and a
-host-log line that can change it (an activation starting or ending, a service
-starting or stopping) refreshes just those attributes — no polling, and no
-rebuilding the list under a reader who has scrolled. A star on the left of the
-row pins the session to the top of the list (most recently starred first).
+warmer colour than a chat session. Each row with a live worker carries a small
+state dot at the right of its name line — filled accent while working
+(busy/starting), red when parked, faint while idle — and the same state (plus
+the next wake, for a service) in the row's tooltip. `/api/sessions` reports a
+prepared worker's state instead of the state the last activation ended in, and
+a host-log line that can change it (an activation starting or ending, a service
+starting or stopping, or a chat session changing state) refreshes just those
+attributes — no polling, and no rebuilding the list under a reader who has
+scrolled. A stored row with no live worker has no dot. A star on the left of
+the row pins the session to the top of the list (most recently starred first).
 
 The **Groups** tab lists names only: a group's name opens its panel, and the
 caret beside it unfolds the roster on demand, each member a shortcut to that

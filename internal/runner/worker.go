@@ -132,6 +132,7 @@ func (w *worker) run() {
 		if w.state != StateStopped {
 			w.state = StateBusy
 			w.phase = "waiting_model"
+			w.emitLocked(StateBusy, nil)
 		}
 		w.m.mu.Unlock()
 		text, takeErr := w.takeTask(w.ctx)

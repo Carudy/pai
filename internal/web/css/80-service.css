@@ -32,34 +32,9 @@
     font-weight: 650;
 }
 
-/* A resident session is named in a warmer colour than a chat session (see
-   20-sidebar). The live state still matters, so a row being busy or parked gets
-   a dot on the name line: a mark, not a word a narrow column cannot fit. The
-   state itself stays in the row's tooltip. */
-.session-row.resident .session-open::after {
-    content: '';
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-left: 6px;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: 0.35;
-    vertical-align: middle;
-}
-
-.session-row.resident[data-state='busy'] .session-open::after,
-.session-row.resident[data-state='starting'] .session-open::after {
-    background: var(--accent);
-    opacity: 1;
-}
-
-.session-row.resident[data-state='parked'] .session-open::after {
-    background: var(--red);
-    opacity: 1;
-}
-
-/* The group view still lists a state as a line; that panel is wide enough. */
+/* The state dot lives in 20-sidebar so every row kind shares one column and
+   one vocabulary (resident and chat alike); the resident name colour is below
+   in 20-sidebar too. */
 /* Retired: a group row is a name plus a caret that unfolds the roster, so the
    roster-size text this replaced is gone (see #groups in 20-sidebar). */
 .session-row.group-row .session-state {

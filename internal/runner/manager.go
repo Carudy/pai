@@ -664,6 +664,9 @@ func (m *Manager) startChat(name, text, cwd string) error {
 			// The worker may dequeue before reacquiring mu; reserve busy now.
 			if w.state == StateAwaiting {
 				w.state = StateBusy
+				if w.mode != ModeService {
+					m.diagLocked(Diagnostic{Session: w.name, Kind: "session", Outcome: StateBusy})
+				}
 			}
 			w.emitLocked("queued", nil)
 			m.mu.Unlock()

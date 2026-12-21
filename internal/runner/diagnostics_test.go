@@ -34,6 +34,50 @@ func findDiagnostic(list []Diagnostic, match func(Diagnostic) bool) *Diagnostic 
 	return nil
 }
 
+// A chat worker's live state has no activation diagnostic; a session-kind line
+// on busy/awaiting/stopped is what lets the sidebar learn a chat row started or
+// stopped working. A resident service already reports activation lines, so it
+// must not gain a second set.
+func TestChatStateChangeEmitsSessionDiagnostic(t *testing.T) {
+	m := New(context.Background(), &fakeBackend{}, 1)
+	defer m.Close()
+	ch, unsubscribe, err := m.SubscribeDiagnostics()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
+
+	chat := &worker{m: m, name: "one"}
+	svc := &worker{m: m, name: "svc", mode: ModeService}
+	m.mu.Lock()
+	chat.emitLocked(StateBusy, nil)
+	chat.emitLocked(StateAwaiting, nil)
+	chat.emitLocked("queued", nil)
+	chat.emitLocked(StateStopped, nil)
+	svc.emitLocked(StateBusy, nil)
+	m.mu.Unlock()
+
+	got := drainDiagnostics(ch)
+	var chatStates, serviceStates []string
+	for _, d := range got {
+		if d.Kind != "session" {
+			continue
+		}
+		if d.Session == "one" {
+			chatStates = append(chatStates, d.Outcome)
+		}
+		if d.Session == "svc" {
+			serviceStates = append(serviceStates, d.Outcome)
+		}
+	}
+	if strings.Join(chatStates, ",") != "busy,awaiting,stopped" {
+		t.Fatalf("chat state diagnostics = %v, want busy,awaiting,stopped (queued is not a state)", chatStates)
+	}
+	if len(serviceStates) != 0 {
+		t.Fatalf("service emitted session diagnostics: %v", serviceStates)
+	}
+}
+
 // Every probe reports its verdict, fired or not, and the ways a probe can stay
 // quiet are named rather than silent.
 func TestProbeDiagnosticsCoverEveryVerdict(t *testing.T) {

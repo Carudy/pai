@@ -321,6 +321,19 @@ function sessionStateLine(meta) {
 // An unselected service row carries the same word the selected row does, in a pill
 // beside the name: one vocabulary (serviceStateLabel) in both places, never a
 // second translation that could disagree with the panel.
+// A chat row's live worker is one of the same states, without a next wake.
+// Only a live worker's state arrives from the host; a stored row has none.
+function chatStateLine(meta) {
+  const state = String(meta.state || '');
+  const label = state === 'busy' ? 'Working'
+    : state === 'starting' ? 'Starting…'
+    : state === 'awaiting' ? 'Idle'
+    : state === 'stopped' ? 'Stopped'
+    : state === 'suspended' ? 'Idle'
+    : state === 'parked' ? 'Parked'
+    : '';
+  return {text: label, title: label ? 'State: ' + label : '', state};
+}
 function shortSessionState(meta) {
   if (meta.mode !== 'service') return '';
   return serviceStateLabel(meta.state);
@@ -342,10 +355,10 @@ async function refreshSessionStates() {
   const byName = new Map((page.sessions || []).map(meta => [meta.name, meta]));
   for (const row of $('sessions').children) {
     const meta = byName.get(row.dataset.name);
-    if (!meta || meta.mode !== 'service') continue;
-    // The row shows the state only as colour and a tooltip, so a live change is
+    if (!meta) continue;
+    // The row shows the state only as a dot and a tooltip, so a live change is
     // two attributes, and the list is never rebuilt under the reader.
-    const next = sessionStateLine(meta);
+    const next = meta.mode === 'service' ? sessionStateLine(meta) : chatStateLine(meta);
     row.dataset.state = next.state;
     row.title = next.text ? meta.name + ' · ' + next.text : meta.name;
   }
@@ -390,11 +403,9 @@ async function sessions(reset = false) {
     // state on a data attribute for the stylesheet to colour by.
     row.dataset.mode = meta.mode === 'service' ? 'service' : 'chat';
     row.classList.toggle('resident', meta.mode === 'service');
-    if (meta.mode === 'service') {
-      const line = sessionStateLine(meta);
-      row.dataset.state = line.state;
-      row.title = line.text ? meta.name + ' · ' + line.text : meta.name;
-    }
+    const line = meta.mode === 'service' ? sessionStateLine(meta) : chatStateLine(meta);
+    row.dataset.state = line.state;
+    row.title = line.text ? meta.name + ' · ' + line.text : meta.name;
     $('sessions').append(row);
   }
   sessionOffset += (page.sessions || []).length; $('more-sessions').hidden = sessionOffset >= page.total;

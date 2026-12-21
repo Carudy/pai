@@ -389,7 +389,8 @@ header p {
 
 .session-row {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    /* star · name · state dot · delete */
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-rows: auto auto;
     column-gap: 6px;
     align-items: center;
@@ -438,6 +439,40 @@ header p {
     text-align: left;
 }
 
+/* A row's live state is a dot at the right edge of its name line, aligned in
+   its own column so a long truncated name cannot clip it: a mark, not a word a
+   narrow column cannot fit. A worker that is working (busy/starting) fills it in
+   the accent colour; parked is red; a live but idle worker gets a faint one. A
+   row with no live worker carries no data-state and no dot. */
+.session-row::after {
+    content: '';
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    width: 6px;
+    height: 6px;
+    margin-right: 2px;
+    border-radius: 50%;
+    background: transparent;
+}
+
+.session-row[data-state='busy']::after,
+.session-row[data-state='starting']::after {
+    background: var(--accent);
+    opacity: 1;
+}
+
+.session-row[data-state='parked']::after {
+    background: var(--red);
+    opacity: 1;
+}
+
+.session-row[data-state='awaiting']::after,
+.session-row[data-state='suspended']::after {
+    background: currentColor;
+    opacity: 0.35;
+}
+
 /* The open row is the one with weight and colour; the rest stay quiet so the eye
    finds the selection first. */
 /* Two colours, one per kind: a resident session runs on its own schedule, so it
@@ -484,7 +519,7 @@ header p {
 }
 
 .session-row .session-delete {
-    grid-column: 3;
+    grid-column: 4;
     grid-row: 1;
     padding: 0 6px;
     font-style: normal;

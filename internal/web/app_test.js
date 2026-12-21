@@ -2395,6 +2395,7 @@ async function verifySessionStateRefresh() {
   assert.equal(row.dataset.state, 'suspended');
   assert.equal(p.get('sessions').children[1].dataset.mode, 'chat', 'a chat row is marked as one');
   assert.ok(!p.get('sessions').children[1].classes.has('resident'));
+  assert.equal(p.get('sessions').children[1].dataset.state, '', 'a stored chat row has no live state, so no dot');
 
   // The worker reports busy; the refresh updates the state attribute and the
   // tooltip, and the list is not rebuilt.
@@ -2404,6 +2405,16 @@ async function verifySessionStateRefresh() {
   assert.match(row.title, /Working/, 'and the tooltip follows it');
   assert.equal(p.get('sessions').children[0], row, 'the same row object is updated, not rebuilt');
   assert.equal(p.run('sessionStateLine({state:"parked"}).text'), 'Parked', 'the shared label is still available');
+
+  // A chat row's live worker reports busy too: the same state attribute drives
+  // the dot at the right of its name line, and the tooltip says Working.
+  p.run("api = async () => ({total:1,sessions:[{name:'plain',mode:'chat',state:'busy'}]})");
+  const chatRow = p.get('sessions').children[1];
+  await p.run('refreshSessionStates()');
+  assert.equal(chatRow.dataset.state, 'busy', 'a chat worker that is working carries its live state');
+  assert.match(chatRow.title, /Working/, 'and the tooltip follows it');
+  assert.equal(p.run('chatStateLine({mode:"chat",state:"awaiting"}).text'), 'Idle', 'an idle chat worker reads Idle');
+  assert.equal(p.run('chatStateLine({mode:"chat"}).state'), '', 'a stored chat row has no state');
 }
 
 // The timeline is bounded: the view carries the newest rows, and "show more" asks

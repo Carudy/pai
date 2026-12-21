@@ -77,7 +77,7 @@ function connectDiagnostics() {
     appendDiagnostic(diagnostic);
     // Only the facts that can change a session's state: an activation starting or
     // ending, or a service being started, stopped, created, or edited.
-    if (diagnostic && (diagnostic.kind === 'activation' || diagnostic.kind === 'service')) scheduleSessionStateRefresh();
+    if (diagnostic && (diagnostic.kind === 'activation' || diagnostic.kind === 'service' || diagnostic.kind === 'session')) scheduleSessionStateRefresh();
   };
 }
 function diagnosticNote(message) {
