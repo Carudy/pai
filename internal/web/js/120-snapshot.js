@@ -65,6 +65,8 @@ function paintContextUsage() {
 }
 function snapshot(s) {
   usageSnapshot(s);
+  queuedItems = Array.isArray(s.queued_items) ? s.queued_items : [];
+  paintQueue();
   modelBlocked = ['busy','starting'].includes(s.state) || s.phase === 'starting' || s.queued > 0 || !!s.pending;
   sessionBusy = ['busy','starting'].includes(s.state);
   if (!trustAllApplying) $('trust-all').checked = !!s.trust_all;

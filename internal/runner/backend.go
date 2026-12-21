@@ -238,6 +238,15 @@ type WatcherState struct {
 	LastError  string     `json:"last_error,omitempty"`
 }
 
+// QueuedMessage is one chat input waiting to be delivered: a queued instruction
+// (task) or a mid-run steering message. The id is stable for the life of the
+// worker, so the UI can edit or delete a specific row.
+type QueuedMessage struct {
+	ID   int64  `json:"id"`
+	Text string `json:"text"`
+	Kind string `json:"kind"` // task | steer
+}
+
 // QueuedEvent is one pending input, for inspection. The scheduler only delivers
 // due events; this projection also shows work waiting for a retry or lease.
 // Payload is bounded by the store; adapters decide how much to render.
@@ -524,16 +533,17 @@ type Snapshot struct {
 	// a client renders it as the state of its own trust switches.
 	TrustedCmds []string `json:"trusted_cmds,omitempty"`
 	// TrustedTools is the custom-tool counterpart, keyed by tool name.
-	TrustedTools []string       `json:"trusted_tools,omitempty"`
-	Name         string         `json:"name"`
-	Model        string         `json:"model"`
-	State        string         `json:"state"` // starting, busy, awaiting, suspended, parked, stopped
-	Phase        string         `json:"phase"`
-	ActiveTool   *core.ToolCall `json:"active_tool,omitempty"`
-	Queued       int            `json:"queued"`
-	Pending      *Prompt        `json:"pending,omitempty"`
-	Error        string         `json:"error,omitempty"`
-	Reasoning    string         `json:"reasoning,omitempty"`
+	TrustedTools []string        `json:"trusted_tools,omitempty"`
+	Name         string          `json:"name"`
+	Model        string          `json:"model"`
+	State        string          `json:"state"` // starting, busy, awaiting, suspended, parked, stopped
+	Phase        string          `json:"phase"`
+	ActiveTool   *core.ToolCall  `json:"active_tool,omitempty"`
+	Queued       int             `json:"queued"`
+	QueuedItems  []QueuedMessage `json:"queued_items,omitempty"`
+	Pending      *Prompt         `json:"pending,omitempty"`
+	Error        string          `json:"error,omitempty"`
+	Reasoning    string          `json:"reasoning,omitempty"`
 	// TrustAll reports that every confirmation for this session is auto-approved
 	// without a prompt. It is a per-session, in-memory toggle the user sets
 	// explicitly; it is never persisted to config.
@@ -543,6 +553,9 @@ type Snapshot struct {
 func cloneSnapshot(s Snapshot) Snapshot {
 	s.ActiveTool = cloneToolCall(s.ActiveTool)
 	s.Pending = clonePrompt(s.Pending)
+	if len(s.QueuedItems) > 0 {
+		s.QueuedItems = append([]QueuedMessage(nil), s.QueuedItems...)
+	}
 	return s
 }
 

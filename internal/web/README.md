@@ -412,6 +412,8 @@ rejected; there is no URL authentication.
   security sandboxes. Sending to a stopped resident service resumes it before
   queuing the instruction; mail and probes do not.
 - `POST /api/steer`: `{ "name": "...", "text": "..." }`.
+- `POST /api/queue/update`: `{ "name": "...", "id": 3, "text": "..." }`; edits one waiting instruction or steering message, addressed by the `queued_items[].id` the snapshot carries. A queued instruction must stay a valid instruction and a steering message cannot become a slash command, matching `Send` and `Steer`; an unknown id is 404.
+- `POST /api/queue/delete`: `{ "name": "...", "id": 3 }`; drops one waiting message before the worker receives it. The worker keeps running; an unknown id is 404.
 - `POST /api/cancel`: `{ "name": "..." }`.
 - `POST /api/reply`: `{ "name": "...", "prompt_id": "...", "choice":
   "once"|"deny"|"session"|"always" }`; answers the pending confirmation (an

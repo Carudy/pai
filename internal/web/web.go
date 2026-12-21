@@ -1038,6 +1038,33 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Allow", "GET, POST")
 			fail(w, 405, "method not allowed")
 		}
+	case "/api/queue/update", "/api/queue/delete":
+		if !method(w, r, http.MethodPost) {
+			return
+		}
+		var body struct {
+			Name string `json:"name"`
+			ID   int64  `json:"id"`
+			Text string `json:"text"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		if strings.TrimSpace(body.Name) == "" || len(body.Name) > 256 {
+			fail(w, 400, "session name must contain 1–256 bytes")
+			return
+		}
+		var err error
+		if r.URL.Path == "/api/queue/update" {
+			err = h.manager.UpdateQueued(body.Name, body.ID, body.Text)
+		} else {
+			err = h.manager.DeleteQueued(body.Name, body.ID)
+		}
+		if err != nil {
+			managerError(w, err)
+			return
+		}
+		respond(w, 200, map[string]bool{"ok": true})
 	case "/api/send", "/api/steer", "/api/cancel", "/api/reply":
 		if !method(w, r, http.MethodPost) {
 			return

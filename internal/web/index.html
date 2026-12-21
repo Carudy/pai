@@ -22,6 +22,7 @@
         <script src="/js/40-api.js" defer></script>
         <script src="/js/50-theme.js" defer></script>
         <script src="/js/60-service.js" defer></script>
+        <script src="/js/65-queue.js" defer></script>
         <script src="/js/70-manifest.js" defer></script>
         <script src="/js/80-controls.js" defer></script>
         <script src="/js/90-render.js" defer></script>
@@ -167,6 +168,16 @@
                             <p id="token-round"></p>
                             <p id="token-total"></p>
                         </div>
+                        <button
+                            id="toggle-queue"
+                            type="button"
+                            class="title-toggle"
+                            aria-controls="queue-panel"
+                            aria-expanded="false"
+                            title="Show queued messages"
+                            hidden
+                        >
+                            <span class="action-icon" aria-hidden="true">📥</span><span id="queue-count"></span></button>
                     </div>
                     <dialog id="config-panel" class="settings-card" aria-labelledby="config-title">
                         <header>
@@ -266,6 +277,14 @@
                                 </div>
                             </form>
                         </section>
+                    </dialog>
+                    <dialog id="queue-panel" class="settings-card" aria-labelledby="queue-title">
+                        <header>
+                            <h2 id="queue-title">Queued messages</h2>
+                            <button id="close-queue" type="button" title="Close" aria-label="Close queued messages">✕</button>
+                        </header>
+                        <p class="settings-note">Messages waiting to be delivered to this session. Edit or delete one before PAI gets to it.</p>
+                        <div id="queue-list" class="queue-list"></div>
                     </dialog>
                 </header>
                 <div class="conversation-wrapper">

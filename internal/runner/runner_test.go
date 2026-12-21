@@ -268,16 +268,16 @@ func TestWorkingDirSwitchRejectsBusy(t *testing.T) {
 			b := &workingDirBackend{dir: dir}
 			m := New(context.Background(), b, 1)
 			defer m.Close()
-			w := &worker{state: "awaiting", tasks: make(chan string, 1), steering: make(chan string, 1)}
+			w := &worker{state: "awaiting", wake: make(chan struct{}, 1)}
 			switch state {
 			case "starting", "busy":
 				w.state = state
 			case "pending":
 				w.pending = &Prompt{ID: "pending"}
 			case "queued":
-				w.tasks <- "task"
+				w.tasks = append(w.tasks, queuedItem{ID: 1, Text: "task"})
 			case "steering":
-				w.steering <- "task"
+				w.steering = append(w.steering, queuedItem{ID: 1, Text: "task"})
 			case "reserved":
 				m.changing = map[string]bool{"one": true}
 			}
@@ -296,7 +296,7 @@ func TestWorkingDirSwitchReservation(t *testing.T) {
 	m := New(context.Background(), b, 1)
 	defer m.Close()
 	wctx, cancel := context.WithCancel(m.ctx)
-	w := &worker{m: m, name: "one", ctx: wctx, cancel: cancel, state: "awaiting", done: make(chan struct{}), tasks: make(chan string, 1), steering: make(chan string, 1)}
+	w := &worker{m: m, name: "one", ctx: wctx, cancel: cancel, state: "awaiting", done: make(chan struct{}), wake: make(chan struct{}, 1)}
 	m.entries["one"] = w
 	dir := t.TempDir()
 	result := make(chan error, 1)
@@ -1467,7 +1467,7 @@ func TestResidentServicesDoNotConsumeChatCapacity(t *testing.T) {
 		m.entries[name] = &worker{
 			m: m, name: name, mode: ModeService, state: StateSuspended,
 			ctx: context.Background(), cancel: func() {}, done: make(chan struct{}),
-			tasks: make(chan string, 1), steering: make(chan string, 1),
+			wake: make(chan struct{}, 1),
 		}
 	}
 	m.mu.Unlock()

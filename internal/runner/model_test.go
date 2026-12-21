@@ -77,7 +77,7 @@ func TestModelSwitchReservation(t *testing.T) {
 	defer m.Close()
 	// A blocked idle worker cleanup forces the join window to stay open.
 	wctx, cancel := context.WithCancel(m.ctx)
-	w := &worker{m: m, name: "one", ctx: wctx, cancel: cancel, state: "awaiting", done: make(chan struct{}), tasks: make(chan string, 1), steering: make(chan string, 1)}
+	w := &worker{m: m, name: "one", ctx: wctx, cancel: cancel, state: "awaiting", done: make(chan struct{}), wake: make(chan struct{}, 1)}
 	m.entries["one"] = w
 	result := make(chan error, 1)
 	go func() { result <- m.SetModel("one", "test:next") }()

@@ -644,7 +644,7 @@ func (m *Manager) serviceWorker(ctx context.Context, name string) (*worker, erro
 			done: make(chan struct{}), ready: make(chan struct{}),
 			activation: make(chan serviceResult, 1),
 			state:      StateStarting, phase: "starting",
-			tasks: make(chan string, 1), steering: make(chan string, 1),
+			wake: make(chan struct{}, 1), queueCap: 1,
 			subs: make(map[chan Event]struct{}),
 		}
 		m.entries[name] = w

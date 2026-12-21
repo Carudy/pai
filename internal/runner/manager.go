@@ -656,20 +656,18 @@ func (m *Manager) startChat(name, text, cwd string) error {
 				m.mu.Unlock()
 				return errors.New("requested working directory differs from session workspace")
 			}
-			select {
-			case w.tasks <- text:
-				m.clearFailureLocked(name)
-				// The worker may dequeue before reacquiring mu; reserve busy now.
-				if w.state == StateAwaiting {
-					w.state = StateBusy
-				}
-				w.emitLocked("queued", nil)
+			if err := w.enqueueTaskLocked(text); err != nil {
 				m.mu.Unlock()
-				return nil
-			default:
-				m.mu.Unlock()
-				return ErrQueueFull
+				return err
 			}
+			m.clearFailureLocked(name)
+			// The worker may dequeue before reacquiring mu; reserve busy now.
+			if w.state == StateAwaiting {
+				w.state = StateBusy
+			}
+			w.emitLocked("queued", nil)
+			m.mu.Unlock()
+			return nil
 		}
 		// Only chat runtimes count against this limit. A resident service is bounded
 		// by maxResident instead: it is prepared once and sleeps between wakes, so
@@ -696,8 +694,9 @@ func (m *Manager) startChat(name, text, cwd string) error {
 			continue
 		}
 		ctx, cancel := context.WithCancel(m.ctx)
-		w := &worker{m: m, name: name, workingDir: cwd, ctx: ctx, cancel: cancel, done: make(chan struct{}), tasks: make(chan string, queueLimit), steering: make(chan string, queueLimit), state: StateStarting, phase: "starting", subs: make(map[chan Event]struct{})}
-		w.tasks <- text
+		w := &worker{m: m, name: name, workingDir: cwd, ctx: ctx, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1), queueCap: queueLimit, state: StateStarting, phase: "starting", subs: make(map[chan Event]struct{})}
+		w.queueSeq++
+		w.tasks = append(w.tasks, queuedItem{ID: w.queueSeq, Text: text})
 		m.clearFailureLocked(name)
 		m.entries[name] = w
 		m.wg.Add(1)
@@ -738,20 +737,19 @@ func (m *Manager) Steer(name, text string) error {
 	if w.state == StateStopped {
 		return ErrNotFound
 	}
-	ch := w.steering
 	if w.state == StateAwaiting {
-		ch = w.tasks
-	}
-	select {
-	case ch <- text:
-		if w.state == StateAwaiting {
-			w.state = StateBusy
+		if err := w.enqueueTaskLocked(text); err != nil {
+			return err
 		}
+		w.state = StateBusy
 		w.emitLocked("queued", nil)
 		return nil
-	default:
-		return ErrQueueFull
 	}
+	if err := w.enqueueSteerLocked(text); err != nil {
+		return err
+	}
+	w.emitLocked("queued", nil)
+	return nil
 }
 func (m *Manager) Cancel(name string) error {
 	m.mu.Lock()

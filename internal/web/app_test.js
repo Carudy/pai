@@ -1916,7 +1916,56 @@ async function verifyRetryAndNav() {
   assert.equal(copyOf(cards[0]).textContent, '✓', 'the glyph confirms the copy');
 }
 
-Promise.all([verifyWorkingDir(), verifySendFailure(), verifySendReconcile(), verifyStreamBackoff(), verifyAPITimeout(), verifyHistory(), verifyMetadata(), verifyCreate(), verifyModels(), verifyRewind(), verifyRole(), verifySessionList(), verifyDeleteOpen(), verifyModelOptions(), verifyComposer(), verifyJumpButtons(), verifyAuthGate(), verifyContext(), verifyDiagnostics(), verifySessionURL(), verifySessionLoading(), verifyTokenEstimate(), verifyCompressNow(), verifyIdentity(), verifyServiceMode(), verifyGroupPanel(), verifyGroupList(), verifyGroupWrites(), verifyMailCard(), verifySessionStateRefresh(), verifyGroupActivityWindow(), verifyRetryAndNav()]).then(() => console.log('web UI tests passed')).catch(e => { console.error(e); process.exitCode = 1; });
+// The queued-messages panel: the status-bar button appears when inputs are
+// waiting, opens the dialog listing them, and each row can be edited in place or
+// deleted; both actions call the queue endpoints and refresh from the snapshot.
+async function verifyQueuePanel() {
+  const p = browser();
+  p.run("selected='one'; groupName=''; api=async(path,body)=>{globalThis.calls=(globalThis.calls||[]).concat([[path,body]]);return {ok:true};}; loadSnapshot=async()=>{};");
+  p.run("snapshot({state:'busy',queued:2,queued_items:[{id:1,text:'first queued',kind:'task'},{id:2,text:'steer me',kind:'steer'}]})");
+  const toggle = p.get('toggle-queue');
+  assert.equal(toggle.hidden, false, 'the button appears when inputs are waiting');
+  assert.equal(p.get('queue-count').textContent, '2', 'the button shows how many');
+  assert.equal(p.run('queueOpen()'), false, 'the dialog starts closed');
+  p.run('applyQueueOpen(true)');
+  assert.equal(p.run('queueOpen()'), true, 'opening the queue dialog');
+  assert.equal(toggle.attributes['aria-expanded'], 'true');
+  const list = p.get('queue-list');
+  const items = descendants(list).filter(n => n.className === 'queue-item');
+  assert.equal(items.length, 2, 'one row per waiting input');
+  const areas = items.map(row => descendants(row).find(n => n.tag === 'textarea'));
+  assert.equal(areas[0].value, 'first queued');
+  assert.equal(areas[1].value, 'steer me');
+  assert.equal(areas[0].disabled, true, 'a row starts read-only');
+  // Edit: the pencil enables the textarea and Save posts the new text.
+  const edit = descendants(items[0]).find(n => n.className === 'queue-edit');
+  edit.onclick();
+  assert.equal(areas[0].disabled, false, 'edit unlocks the textarea');
+  areas[0].value = 'edited task';
+  const save = descendants(items[0]).find(n => n.tag === 'button' && n.textContent === 'Save');
+  await save.onclick();
+  const calls = JSON.parse(p.run('JSON.stringify(calls)'));
+  assert.equal(calls[0][0], 'queue/update', 'Save posts to queue/update');
+  assert.equal(calls[0][1].name, 'one');
+  assert.equal(calls[0][1].id, 1);
+  assert.equal(calls[0][1].text, 'edited task');
+  // Delete: the cross asks for confirmation, then posts the id.
+  const del = descendants(items[1]).find(n => n.className === 'queue-delete');
+  await del.onclick();
+  const after = JSON.parse(p.run('JSON.stringify(calls)'));
+  assert.equal(after[1][0], 'queue/delete', 'delete posts to queue/delete');
+  assert.equal(after[1][1].id, 2);
+  // An empty queue hides the button and shows the empty note.
+  p.run("snapshot({state:'busy',queued:0,queued_items:[]})");
+  assert.equal(toggle.hidden, true, 'with nothing waiting the button hides');
+  assert.equal(p.get('queue-count').textContent, '');
+  assert.equal(descendants(list).some(n => n.className === 'queue-empty'), true, 'the empty state explains itself');
+  // A group view suppresses the button.
+  p.run("selected='one'; groupName='hydro'; queuedItems=[{id:1,text:'x',kind:'task'}]; paintQueue()");
+  assert.equal(toggle.hidden, true, 'the group view has no session queue');
+}
+
+Promise.all([verifyWorkingDir(), verifySendFailure(), verifySendReconcile(), verifyStreamBackoff(), verifyAPITimeout(), verifyHistory(), verifyMetadata(), verifyCreate(), verifyModels(), verifyRewind(), verifyRole(), verifySessionList(), verifyDeleteOpen(), verifyModelOptions(), verifyComposer(), verifyJumpButtons(), verifyAuthGate(), verifyContext(), verifyDiagnostics(), verifySessionURL(), verifySessionLoading(), verifyTokenEstimate(), verifyCompressNow(), verifyIdentity(), verifyServiceMode(), verifyGroupPanel(), verifyGroupList(), verifyGroupWrites(), verifyMailCard(), verifySessionStateRefresh(), verifyGroupActivityWindow(), verifyRetryAndNav(), verifyQueuePanel()]).then(() => console.log('web UI tests passed')).catch(e => { console.error(e); process.exitCode = 1; });
 
 // The sidebar has one list with a URL-backed mode filter, and a service shows the
 // durable view (state, last report, probes, manifest) above its transcript.

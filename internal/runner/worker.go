@@ -19,16 +19,22 @@ type answer struct {
 	aborted bool
 }
 type worker struct {
-	m             *Manager
-	name          string
-	workingDir    string
-	model         string
-	lastUsed      time.Time
-	ctx           context.Context
-	cancel        context.CancelFunc
-	done          chan struct{}
-	tasks         chan string
-	steering      chan string
+	m          *Manager
+	name       string
+	workingDir string
+	model      string
+	lastUsed   time.Time
+	ctx        context.Context
+	cancel     context.CancelFunc
+	done       chan struct{}
+	// The chat input queue. It is a slice rather than a channel so the snapshot
+	// can list it and the user can edit or delete a row; wake is the signal that
+	// work arrived. Callers that mutate it hold m.mu.
+	tasks         []queuedItem
+	steering      []queuedItem
+	queueSeq      int64
+	queueCap      int
+	wake          chan struct{}
 	rt            *role.Runtime
 	state         string
 	phase         string
@@ -128,11 +134,11 @@ func (w *worker) run() {
 			w.phase = "waiting_model"
 		}
 		w.m.mu.Unlock()
-		select {
-		case text := <-w.tasks:
+		text, takeErr := w.takeTask(w.ctx)
+		if takeErr != nil {
+			err = takeErr
+		} else {
 			err = role.Run(w.ctx, &copyCfg, rt, history, text)
-		case <-w.ctx.Done():
-			err = w.ctx.Err()
 		}
 	}
 	if err != nil && !errors.Is(err, context.Canceled) {
@@ -190,7 +196,7 @@ func (w *worker) finishRun() {
 }
 
 func (w *worker) snapshotLocked() Snapshot {
-	s := Snapshot{Name: w.name, Model: w.model, State: w.state, Queued: len(w.tasks) + len(w.steering), Error: w.failure}
+	s := Snapshot{Name: w.name, Model: w.model, State: w.state, Queued: len(w.tasks) + len(w.steering), QueuedItems: w.queuedItemsLocked(), Error: w.failure}
 	s.Phase = w.phase
 	s.Reasoning = w.reasoning
 	s.TrustAll = w.m.trustAll[w.name]
@@ -251,11 +257,8 @@ func (w *worker) Ask(title string) (string, error) {
 		a, err := w.prompt("ask", title, nil, "", true)
 		return a.text, err
 	}
-	var text string
-	select {
-	case text = <-w.tasks:
-	case text = <-w.steering:
-	case <-w.ctx.Done():
+	text, takeErr := w.takeAny(w.ctx)
+	if takeErr != nil {
 		return "", core.ErrAborted
 	}
 	w.m.mu.Lock()
@@ -376,12 +379,14 @@ func (w *worker) ConfirmTool(title string, untrusted []string, persistent, trust
 	return a.choice, nil
 }
 func (w *worker) Steer() (string, bool) {
-	select {
-	case text := <-w.steering:
-		return text, true
-	default:
+	w.m.mu.Lock()
+	defer w.m.mu.Unlock()
+	if len(w.steering) == 0 {
 		return "", false
 	}
+	it := w.steering[0]
+	w.steering = w.steering[1:]
+	return it.Text, true
 }
 func (w *worker) Reason(s string)    { w.modelPhase("reason", s) }
 func (w *worker) Done(s string)      { w.finish("done", s) }

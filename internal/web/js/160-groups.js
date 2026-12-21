@@ -99,6 +99,7 @@ async function openGroup(name) {
   $('group-panel').hidden = false;
   $('conversation').hidden = true;
   $('reply-nav').hidden = true;
+  applyQueueOpen(false); queuedItems = []; paintQueue();
   const dock = $('composer-dock');
   if (dock) dock.hidden = true;
   paintService();
