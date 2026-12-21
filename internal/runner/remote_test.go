@@ -73,6 +73,33 @@ func TestInboundRemoteMailRequiresOpenResidentInbox(t *testing.T) {
 	if ev.Class != core.EventPeer || ev.Source != "remote:svc@vps" || ev.Payload != "ping from vps" || ev.Session != "sid-w" {
 		t.Fatalf("event = %+v", ev)
 	}
+	if ev.DedupKey == "" {
+		t.Fatal("remote mail event has no dedup key, so a retried delivery would duplicate")
+	}
+	// A retried delivery of the same message shares the dedup key; a different
+	// body, hop, or sender does not.
+	if _, err := m.InboundRemoteMail("svc@vps", "svc", "ping from vps", core.MailMeta{Trace: "t-1", Hops: 1}); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if _, err := m.InboundRemoteMail("svc@vps", "svc", "other body", core.MailMeta{Trace: "t-1", Hops: 1}); err != nil {
+		t.Fatalf("other body: %v", err)
+	}
+	if _, err := m.InboundRemoteMail("svc@vps", "svc", "ping from vps", core.MailMeta{Trace: "t-1", Hops: 2}); err != nil {
+		t.Fatalf("other hop: %v", err)
+	}
+	backend.mu.Lock()
+	var keys []string
+	for _, e := range backend.events {
+		if e.Kind == "remote_mail" {
+			keys = append(keys, e.DedupKey)
+		}
+	}
+	backend.mu.Unlock()
+	// The test backend does not coalesce, so each queued event carries a key; the
+	// retry's key equals the first's, while the other body and other hop differ.
+	if len(keys) != 4 || keys[0] != keys[1] || keys[0] == keys[2] || keys[0] == keys[3] {
+		t.Fatalf("dedup keys = %v, want first==retry, others distinct", keys)
+	}
 	if ev.Trace != "t-1" || ev.Hops != 1 {
 		t.Fatalf("provenance = trace %q hops %d, want t-1/1", ev.Trace, ev.Hops)
 	}

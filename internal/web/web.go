@@ -245,6 +245,13 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// token only when the operator left mailbox_token unset).
 	mailboxPath := r.URL.Path == "/api/mailbox"
 	mailboxAuthorized := h.acceptMail && mailboxPath && h.validMailboxBearer(r)
+	// The mailbox is a server-to-server surface only: a browser cookie (even a
+	// same-origin one) must not reach it, so the dedicated peer token is the
+	// sole credential here, checked before the same-origin gate.
+	if mailboxPath && !mailboxAuthorized {
+		fail(w, 403, "mailbox requires the peer mailbox token")
+		return
+	}
 	credential := mailboxAuthorized || (bearerAuthorized && !mailboxPath)
 	if r.Method != http.MethodGet && !credential && !h.sameOrigin(r) {
 		fail(w, 403, "same-origin request required")

@@ -3,12 +3,15 @@ package runner
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -265,6 +268,13 @@ func (m *Manager) DeliverRemoteMail(from, to, text string, meta core.MailMeta) (
 	if peer.URL == "" {
 		return 0, fmt.Errorf("unknown remote host %q; add it to peers.toml", host)
 	}
+	// Refuse a chain that is already at its limit before spending a round trip:
+	// the peer would answer the same 400, but only after the message left.
+	if meta.Hops > core.MaxMailHops {
+		trace := strings.TrimSpace(meta.Trace)
+		return 0, fmt.Errorf("this message would be hop %d of trace %s, and the limit is %d; answer instead of forwarding",
+			meta.Hops, trace, core.MaxMailHops)
+	}
 	// The session chooses its peers; a host it did not select is refused even
 	// when it exists in the address book.
 	if sender, _, err := ParseRemoteAddress(from); err == nil {
@@ -365,10 +375,14 @@ func (m *Manager) deliverInbound(from, to, text string, meta core.MailMeta) (int
 	if err := m.admit("remote:"+from, []string{to}, to); err != nil {
 		return 0, fmt.Errorf("%w: %v", ErrRemoteTooBusy, err)
 	}
+	// A retried delivery of the same message (same sender, trace, hop and body)
+	// coalesces onto the pending event instead of queueing a duplicate.
+	sum := sha256.Sum256([]byte(text))
 	ev := core.Event{
 		Session: r.id, Class: core.EventPeer, Kind: "remote_mail",
 		Source: "remote:" + from, Payload: text, At: time.Now(),
 		Trace: trace, Hops: hops,
+		DedupKey: "remote|" + from + "|" + trace + "|" + strconv.Itoa(hops) + "|" + hex.EncodeToString(sum[:8]),
 	}
 	if err := m.queueMail(to, ev); err != nil {
 		return 0, err

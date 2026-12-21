@@ -698,6 +698,17 @@ func TestMailboxAndAcceptsMailAPI(t *testing.T) {
 	if w := requestWithBearer(h, "/api/mailbox", `{"from":"a@b","to":"one","text":"hi"}`, "mail-token"); w.Code != http.StatusNotFound {
 		t.Fatalf("mailbox deliver = %d %s, want 404", w.Code, w.Body.String())
 	}
+	// A browser cookie (even same-origin) must not reach the mailbox: the peer
+	// token is the only credential there. Login, then POST with the cookie and a
+	// same-origin Origin but no bearer.
+	login := request(h, "POST", "/api/login", `{"token":"serve-token"}`, nil, "http://pai.test")
+	cookies := login.Result().Cookies()
+	if login.Code != 200 || len(cookies) == 0 {
+		t.Fatalf("login: %d %s", login.Code, login.Body.String())
+	}
+	if w := request(h, "POST", "/api/mailbox", `{"from":"a@b","to":"one","text":"hi"}`, cookies[0], "http://pai.test"); w.Code != http.StatusForbidden {
+		t.Fatalf("cookie mailbox = %d %s, want 403", w.Code, w.Body.String())
+	}
 	if w := requestWithBearer(h, "/api/mailbox", `{"from":"bad","to":"one","text":"hi"}`, "mail-token"); w.Code != http.StatusBadRequest {
 		t.Fatalf("bad sender = %d %s, want 400", w.Code, w.Body.String())
 	}
