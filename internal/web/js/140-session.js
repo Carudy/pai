@@ -17,6 +17,8 @@ async function select(name, cwd, replaceURL = false) {
   $('conversation').scrollTop = 0; autoScroll = false; lastScrollTop = 0; followTail = true; controls();
   loadTrustAll();
   loadAcceptsMail();
+  savedRemotePeers = []; remotePeersDirty = false;
+  loadRemotePeers();
   loadReasoning();
   loadCompactAfter();
   for (const row of $('sessions').children) { const active = row.dataset?.name === name; row.classList.toggle('selected', active); const open = row.firstElementChild; if (open) open.setAttribute('aria-current', active ? 'page' : 'false'); }

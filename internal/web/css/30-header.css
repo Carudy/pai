@@ -222,6 +222,45 @@
     align-items: end;
 }
 
+/* Remote peers: a checkbox list spanning the full card. */
+#remote-peers-form {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px 12px;
+    min-width: 0;
+}
+#remote-peers-form fieldset,
+.peer-fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+#remote-peers-form legend,
+.peer-fieldset legend {
+    padding: 0;
+    margin-bottom: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.peer-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+}
+.peer-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+}
+
 /* The schedule row spans the full card: its state line is a sentence and wraps
    badly in half a column. */
 #schedule-form {

@@ -71,6 +71,10 @@ type Meta struct {
 	// its host's /api/mailbox. Only a persistent (resident) session can receive
 	// it, because only a resident session consumes durable events.
 	AcceptsMail bool `json:"accepts_mail,omitempty"`
+	// RemotePeers is the subset of peers.toml hosts this session may send
+	// remote_mail to. Empty means remote mail is off for the session (no tool,
+	// no host list in its prompt).
+	RemotePeers []string `json:"remote_peers,omitempty"`
 
 	// CompactAfter is the session's own compaction threshold in estimated tokens
 	// when it has one: 0 means never compact automatically, positive is the size.

@@ -305,6 +305,10 @@ async function info() {
   // The host name from peers.toml is what a remote peer addresses; it is shown
   // so the operator can tell a colleague what this installation's address is.
   const host = typeof data.remote_host === 'string' ? data.remote_host.trim() : '';
+  // The peer hosts this installation can reach; each session opts in to a
+  // subset. The list feeds the create form and the settings card.
+  remotePeersAvailable = Array.isArray(data.remote_peers) ? data.remote_peers.slice().sort() : [];
+  paintCreatePeers();
   const label = $('identity');
   label.textContent = [identity, version, host ? '@' + host : ''].filter(Boolean).join(' · ');
   label.hidden = !identity && !version;

@@ -21,7 +21,7 @@ $('session-role-select').onchange = () => { roleDirty = true; controls(); };
 $('new-session').onsubmit = createSession;
 // Opening the schedule section turns the form into a service form, so the button
 // says which one it will create and a reader is never surprised by the result.
-$('resident-fields').ontoggle = () => { if ($('resident-fields').open && !serviceEditors.create.draft) openCreateServiceEditor(); painterCreateMode(); };
+$('resident-fields').ontoggle = () => { if ($('resident-fields').open && !serviceEditors.create.draft) openCreateServiceEditor(); painterCreateMode(); paintCreatePeers(); };
 $('create-service-goal').oninput = () => painterCreateMode();
 $('session-role').onchange = () => { if (serviceEditors.create.draft) serviceEditors.create.draft.role = selectedRole(); };
 $('open-create').onclick = () => openCreate();
@@ -47,6 +47,7 @@ $('steer').onclick = () => action('steer'); $('cancel').onclick = () => action('
 $('apply-plan').onclick = () => action('send', AUTO_REPLY);
 $('trust-all').onchange = () => setTrustAll($('trust-all').checked);
 $('accepts-mail').onchange = () => setAcceptsMail($('accepts-mail').checked);
+$('remote-peers-form').onsubmit = applyRemotePeers;
 $('trust-sudo').onchange = () => setCommandTrust('sudo', $('trust-sudo').checked);
 $('more-sessions').onclick = () => sessions().catch(error);
 $('tab-sessions').onclick = () => applySidebarTab('sessions');

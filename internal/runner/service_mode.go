@@ -98,6 +98,14 @@ func (m *Manager) StartServices() error {
 			m.acceptsMail[meta.Name] = true
 			m.mu.Unlock()
 		}
+		if len(meta.RemotePeers) > 0 {
+			m.mu.Lock()
+			if m.remotePeers == nil {
+				m.remotePeers = make(map[string][]string)
+			}
+			m.remotePeers[meta.Name] = append([]string(nil), meta.RemotePeers...)
+			m.mu.Unlock()
+		}
 		// A session's compaction threshold is persisted too, so a serve restart
 		// keeps the number the settings card showed instead of reverting to the
 		// configured default.

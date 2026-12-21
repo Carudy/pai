@@ -59,6 +59,11 @@ type Manager struct {
 	// same reason as trustAll — the worker is recreated per instruction — and is
 	// persisted so a serve restart keeps the switch the settings card shows.
 	acceptsMail map[string]bool
+	// remotePeers is the per-session subset of peers.toml hosts a session may
+	// remote_mail. Absent means remote mail is off for that session. Held here
+	// like trustAll: the worker is recreated per settings change, the choice is
+	// the session's.
+	remotePeers map[string][]string
 	// peerBook is the cross-host address book read from peers.toml: this host's
 	// name and where the remote hosts live. Nil means remote mail is off.
 	peerBook *config.Peers
@@ -932,6 +937,10 @@ func (m *Manager) Rename(name, newName string) error {
 		delete(m.acceptsMail, name)
 		m.acceptsMail[newName] = true
 	}
+	if ps, ok := m.remotePeers[name]; ok {
+		delete(m.remotePeers, name)
+		m.remotePeers[newName] = ps
+	}
 	if v, ok := m.compactAfter[name]; ok {
 		delete(m.compactAfter, name)
 		m.compactAfter[newName] = v
@@ -1006,6 +1015,7 @@ func (m *Manager) Delete(name string) error {
 	delete(m.entries, name)
 	delete(m.trustAll, name)
 	delete(m.acceptsMail, name)
+	delete(m.remotePeers, name)
 	delete(m.compactAfter, name)
 	// A deleted session must stop being scheduled; otherwise its timer would wake
 	// a name that no longer exists. reserveIdle left m.mu held for this update.

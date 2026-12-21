@@ -42,6 +42,9 @@ type Meta struct {
 	// AcceptsMail says this session accepts remote mail on /api/mailbox. Only a
 	// resident session can receive it.
 	AcceptsMail bool `json:"accepts_mail,omitempty"`
+	// RemotePeers is the subset of peers.toml hosts this session may remote_mail.
+	// Empty means remote mail is off for the session.
+	RemotePeers []string `json:"remote_peers,omitempty"`
 	// CompactAfter is the session's own compaction threshold when set: 0 means
 	// never compact automatically, positive is the estimated-token trigger. Nil
 	// means no override, so the configured default applies.
@@ -459,6 +462,12 @@ type AcceptsMailBackend interface {
 	SetAcceptsMail(name string, on bool) error
 }
 
+// RemotePeersBackend is optional; persisting the per-session remote peer list
+// lets it survive a serve restart.
+type RemotePeersBackend interface {
+	SetRemotePeers(name string, peers []string) error
+}
+
 // CompactAfterBackend is optional; persisting a session's compaction threshold
 // across a serve restart must not require a backend that cannot store it. The
 // value carried on Meta tells StartServices what to reload.
@@ -560,6 +569,8 @@ type Snapshot struct {
 	// AcceptsMail reports whether this session's inbox accepts remote mail from
 	// peers. Only a resident session can receive it.
 	AcceptsMail bool `json:"accepts_mail,omitempty"`
+	// RemotePeers lists the peers.toml hosts this session may remote_mail.
+	RemotePeers []string `json:"remote_peers,omitempty"`
 }
 
 func cloneSnapshot(s Snapshot) Snapshot {

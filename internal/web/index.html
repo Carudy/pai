@@ -240,6 +240,17 @@
                                     <span class="switch-text">Accept remote mail</span>
                                 </label>
                             </div>
+                            <!-- Which peers.toml hosts this session may remote_mail. An empty
+                                 selection means remote mail is off for the session. -->
+                            <div class="config-row" id="remote-peers-row" hidden>
+                                <form id="remote-peers-form" aria-label="Session remote peers">
+                                    <fieldset class="peer-fieldset">
+                                        <legend>Remote peers</legend>
+                                        <div id="remote-peers" class="peer-options"></div>
+                                    </fieldset>
+                                    <button id="apply-remote-peers" type="submit" disabled>Apply</button>
+                                </form>
+                            </div>
                         </div>
                         <!-- The manifest editor is a second VIEW of this card, not a
                              second dialog: a modal dialog paints in the platform's top
@@ -614,6 +625,10 @@
                             Pre-approve command watchers (otherwise the first run asks for confirmation)
                         </label>
                     </details>
+                    <fieldset id="create-peers-fieldset" class="role-fieldset" hidden>
+                        <legend>Remote peers</legend>
+                        <div id="create-peers" class="peer-options"></div>
+                    </fieldset>
                     <button id="create-session" class="primary" type="submit">Create</button>
                 </form>
             </div>

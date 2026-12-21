@@ -138,6 +138,13 @@ func TestDeliverRemoteMailLocalAndPeer(t *testing.T) {
 		"home": {URL: "http://unused", Token: ""},
 	}}
 	m.SetPeers(book)
+	// A host the session did not select is refused even though peers.toml knows it.
+	if _, err := m.DeliverRemoteMail("svc@home", "worker@vps", "x", core.MailMeta{Hops: 1}); err == nil || !strings.Contains(err.Error(), "has not selected") {
+		t.Errorf("unselected peer err = %v", err)
+	}
+	if err := m.SetRemotePeers("svc", []string{"vps"}); err != nil {
+		t.Fatalf("SetRemotePeers: %v", err)
+	}
 
 	// Own host name delivers in-process (no HTTP).
 	n, err := m.DeliverRemoteMail("svc@home", "svc@home", "loop back", core.MailMeta{Hops: 1})
@@ -173,6 +180,34 @@ func TestDeliverRemoteMailLocalAndPeer(t *testing.T) {
 	mu.Unlock()
 	if _, err := m.DeliverRemoteMail("svc@home", "worker@vps", "x", core.MailMeta{Hops: 1}); err == nil || !strings.Contains(err.Error(), "403") {
 		t.Errorf("refusal err = %v", err)
+	}
+}
+
+// The per-session peer selection is validated against peers.toml and persisted;
+// selection drives the prompt head hosts and outbound gating.
+func TestSetRemotePeersValidates(t *testing.T) {
+	m, _ := newWatchService(t, &serviceTestProvider{done: make(chan int, 1)})
+	m.SetPeers(&config.Peers{Host: "home", Peers: map[string]config.Peer{
+		"vps": {URL: "http://vps.invalid"},
+	}})
+	if err := m.SetRemotePeers("svc", []string{"nowhere"}); err == nil || !strings.Contains(err.Error(), "unknown peer host") {
+		t.Fatalf("unknown peer err = %v", err)
+	}
+	if err := m.SetRemotePeers("ghost", []string{"vps"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown session err = %v, want ErrNotFound", err)
+	}
+	if err := m.SetRemotePeers("svc", []string{"vps"}); err != nil {
+		t.Fatalf("valid selection: %v", err)
+	}
+	if got := m.RemotePeerSelection("svc"); len(got) != 1 || got[0] != "vps" {
+		t.Fatalf("selection = %v, want [vps]", got)
+	}
+	// Clearing turns remote mail off for the session.
+	if err := m.SetRemotePeers("svc", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.RemotePeerSelection("svc"); len(got) != 0 {
+		t.Fatalf("selection after clear = %v, want empty", got)
 	}
 }
 

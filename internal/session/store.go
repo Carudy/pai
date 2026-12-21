@@ -35,6 +35,8 @@ type Store interface {
 	SetTrustAll(name string, on bool) error
 	// SetAcceptsMail persists whether the session's inbox accepts remote mail.
 	SetAcceptsMail(name string, on bool) error
+	// SetRemotePeers persists the peer hosts this session may remote_mail.
+	SetRemotePeers(name string, peers []string) error
 	// SetCompactAfter persists the session's own compaction threshold in estimated
 	// tokens; a negative value clears it back to the configured default.
 	SetCompactAfter(name string, tokens int) error

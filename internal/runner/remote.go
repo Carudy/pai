@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -130,17 +131,103 @@ func (r remoteMailer) DeliverRemoteMail(_ string, to, text string, meta core.Mai
 }
 
 // SetRemoteMailer wires a worker's runtime to remote mail when the address book
-// names this host: the session's own address becomes <name>@<host> and the
-// reachable host names are offered in the prompt head. It returns the host
-// names for the prompt; nil means remote mail is off for this run.
+// names this host and the session selected at least one peer: the session's own
+// address becomes <name>@<host> and only the selected host names are offered in
+// the prompt head. It returns those names; nil means remote mail is off for this
+// run (no tool, no block in the head).
 func (m *Manager) SetRemoteMailer(rt *role.Runtime, sessionName string) []string {
 	book := m.peers()
 	if book == nil || book.Host == "" || len(book.Peers) == 0 {
 		return nil
 	}
+	hosts := m.RemotePeerSelection(sessionName)
+	if len(hosts) == 0 {
+		return nil
+	}
 	rt.RemoteSelf = sessionName + "@" + book.Host
 	rt.RemoteMailer = remoteMailer{m: m, from: rt.RemoteSelf}
-	return book.HostNames()
+	return hosts
+}
+
+// RemotePeerSelection returns the peer hosts a session selected, filtered to
+// hosts that still exist in peers.toml (sorted). Empty means remote mail is off.
+func (m *Manager) RemotePeerSelection(name string) []string {
+	book := m.peers()
+	if book == nil {
+		return nil
+	}
+	m.mu.Lock()
+	selected := append([]string(nil), m.remotePeers[name]...)
+	m.mu.Unlock()
+	out := make([]string, 0, len(selected))
+	seen := make(map[string]bool, len(selected))
+	for _, h := range selected {
+		if _, ok := book.Peers[h]; !ok || seen[h] {
+			continue
+		}
+		seen[h] = true
+		out = append(out, h)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// SetRemotePeers chooses which peers.toml hosts a session may remote_mail. The
+// choice is persisted on the session and retires an idle runtime so the next
+// activation rebuilds its prompt head with the new host list (and gains or
+// loses the remote_mail tool). Each named host must exist in peers.toml.
+func (m *Manager) SetRemotePeers(name string, peers []string) error {
+	m.mu.Lock()
+	if m.closed || m.ctx.Err() != nil {
+		m.mu.Unlock()
+		return ErrClosed
+	}
+	if strings.TrimSpace(name) == "" {
+		m.mu.Unlock()
+		return errors.New("session name is empty")
+	}
+	known := m.knownSessionLocked(name)
+	m.mu.Unlock()
+	if !known {
+		return ErrNotFound
+	}
+	book := m.peers()
+	cleaned := make([]string, 0, len(peers))
+	seen := make(map[string]bool, len(peers))
+	for _, p := range peers {
+		p = strings.TrimSpace(p)
+		if p == "" || seen[p] {
+			continue
+		}
+		if book == nil {
+			return errors.New("no peers configured; add peers.toml first")
+		}
+		if _, ok := book.Peers[p]; !ok {
+			return fmt.Errorf("unknown peer host %q; add it to peers.toml", p)
+		}
+		seen[p] = true
+		cleaned = append(cleaned, p)
+	}
+	sort.Strings(cleaned)
+	finish, err := m.reserveIdle(name)
+	if err != nil {
+		return err
+	}
+	defer finish()
+	if rb, ok := m.backend.(RemotePeersBackend); ok {
+		if err := rb.SetRemotePeers(name, cleaned); err != nil {
+			return err
+		}
+	}
+	if m.remotePeers == nil {
+		m.remotePeers = make(map[string][]string)
+	}
+	if len(cleaned) == 0 {
+		delete(m.remotePeers, name)
+	} else {
+		m.remotePeers[name] = cleaned
+	}
+	return nil
 }
 
 // InboundRemoteMail is the entry point for POST /api/mailbox: a peer on another
@@ -177,6 +264,20 @@ func (m *Manager) DeliverRemoteMail(from, to, text string, meta core.MailMeta) (
 	}
 	if peer.URL == "" {
 		return 0, fmt.Errorf("unknown remote host %q; add it to peers.toml", host)
+	}
+	// The session chooses its peers; a host it did not select is refused even
+	// when it exists in the address book.
+	if sender, _, err := ParseRemoteAddress(from); err == nil {
+		allowed := false
+		for _, h := range m.RemotePeerSelection(sender) {
+			if h == host {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			return 0, fmt.Errorf("session %q has not selected peer %q; enable it in the session's remote peers", sender, host)
+		}
 	}
 	return m.postMailbox(peer, host, from, target, text, meta)
 }

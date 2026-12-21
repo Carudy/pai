@@ -13,6 +13,12 @@ function openCreate() {
   if (!$('session-cwd').value) $('session-cwd').value = serverCwd || '';
   openCreateServiceEditor();
   painterCreateMode();
+  // Each create starts from no peer selection: remote mail is opt-in.
+  const peers = $('create-peers');
+  if (peers) { peers.replaceChildren(); }
+  const peersSection = $('create-peers-fieldset');
+  if (peersSection) peersSection.dataset.built = '';
+  paintCreatePeers();
   $('session-name').focus();
 }
 function closeCreate() { $('create-panel').hidden = true; }
@@ -34,6 +40,7 @@ function controls() {
   // Auto-reply needs only a session: it sends a canned instruction, not the draft.
   $('apply-plan').disabled = !ready;
   trustAllControls();
+  remotePeersControls();
   reasoningControls();
   compactAfterControls();
   // The settings card's Name row: seeded from the open session, applied only
@@ -114,6 +121,91 @@ async function setAcceptsMail(on) {
     if (selected === name) { accept.checked = on; toast(on ? 'This session accepts remote mail' : 'Remote mail off for this session'); }
   } catch (e) { error(e); accept.checked = !on; }
   finally { acceptsMailApplying = false; trustAllControls(); }
+}
+// ── Remote peers (per-session peer selection) ───────────────────
+// Remote mail is opt-in per session: peers.toml lists what this host can reach,
+// and each session chooses the subset it may use. Empty means remote mail is off
+// for the session (no remote_mail tool, no hosts in its prompt head).
+function peerCheckbox(host, checked, onchange) {
+  const label = text('label', '', 'peer-check');
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.value = host;
+  input.checked = !!checked;
+  if (onchange) input.onchange = onchange;
+  label.append(input, text('span', host));
+  return label;
+}
+function paintCreatePeers() {
+  const section = $('create-peers-fieldset'), box = $('create-peers');
+  if (!section || !box) return;
+  const fields = $('resident-fields');
+  const show = remotePeersAvailable.length > 0;
+  section.hidden = !show;
+  if (!show) { box.replaceChildren(); section.dataset.built = ''; return; }
+  const key = remotePeersAvailable.join(',');
+  if (section.dataset.built !== key) {
+    section.dataset.built = key;
+    box.replaceChildren(...remotePeersAvailable.map(host => peerCheckbox(host, false)));
+  }
+}
+function selectedCreatePeers() {
+  const box = $('create-peers');
+  if (!box) return [];
+  return [...box.children].map(label => label.children[0]).filter(input => input && input.checked).map(input => input.value);
+}
+function checkedSessionPeers() {
+  const box = $('remote-peers');
+  if (!box) return [];
+  return [...box.children].map(label => label.children[0]).filter(input => input && input.checked).map(input => input.value);
+}
+function remotePeersControls() {
+  const row = $('remote-peers-row');
+  if (!row) return;
+  const show = remotePeersAvailable.length > 0 && !!selected && selectedMode === 'service';
+  row.hidden = !show;
+  if (!show) return;
+  const box = $('remote-peers');
+  const key = remotePeersAvailable.join(',');
+  if (box.dataset.built !== key) {
+    box.dataset.built = key;
+    box.replaceChildren(...remotePeersAvailable.map(host => peerCheckbox(host, savedRemotePeers.includes(host), () => { remotePeersDirty = true; remotePeersControls(); })));
+  }
+  $('apply-remote-peers').disabled = !selected || remotePeersApplying || !remotePeersDirty;
+}
+async function loadRemotePeers() {
+  if (!selected) { savedRemotePeers = []; remotePeersDirty = false; remotePeersControls(); return; }
+  const name = selected, version = generation;
+  try {
+    const data = await api('remote-peers?name=' + encodeURIComponent(name));
+    if (version !== generation || selected !== name) return;
+    if (data && Array.isArray(data.available)) remotePeersAvailable = data.available.slice().sort();
+    savedRemotePeers = data && Array.isArray(data.selected) ? data.selected.slice().sort() : [];
+    remotePeersDirty = false;
+    const box = $('remote-peers');
+    if (box) {
+      box.dataset.built = remotePeersAvailable.join(',');
+      box.replaceChildren(...remotePeersAvailable.map(host => peerCheckbox(host, savedRemotePeers.includes(host), () => { remotePeersDirty = true; remotePeersControls(); })));
+      $('apply-remote-peers').disabled = !selected || remotePeersApplying || !remotePeersDirty;
+    }
+    remotePeersControls();
+    paintCreatePeers();
+  } catch (e) { if (version === generation && selected === name) error(e); }
+}
+async function applyRemotePeers(e) {
+  if (e && typeof e.preventDefault === 'function') e.preventDefault();
+  if (!selected || remotePeersApplying) return;
+  const name = selected;
+  const peers = checkedSessionPeers();
+  remotePeersApplying = true; remotePeersControls();
+  try {
+    await api('remote-peers', {name, peers});
+    savedRemotePeers = peers.slice().sort();
+    remotePeersDirty = false;
+    toast(peers.length ? 'Remote peers updated' : 'Remote mail off for this session');
+    await loadSnapshot();
+  } catch (err) { error(err); }
+  finally { remotePeersApplying = false; remotePeersControls(); }
 }
 async function loadTrustAll() {
   const version = generation, name = selected;

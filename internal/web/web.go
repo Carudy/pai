@@ -325,6 +325,31 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		respond(w, 200, map[string]any{"ok": true, "delivered": sent})
+	case "/api/remote-peers":
+		switch r.Method {
+		case http.MethodGet:
+			respond(w, 200, map[string]any{"available": h.manager.RemotePeers(), "selected": h.manager.RemotePeerSelection(r.URL.Query().Get("name"))})
+		case http.MethodPost:
+			var body struct {
+				Name  string   `json:"name"`
+				Peers []string `json:"peers"`
+			}
+			if !decode(w, r, &body) {
+				return
+			}
+			if strings.TrimSpace(body.Name) == "" || len(body.Name) > 256 {
+				fail(w, 400, "session name must contain 1–256 bytes")
+				return
+			}
+			if err := h.manager.SetRemotePeers(body.Name, body.Peers); err != nil {
+				managerError(w, err)
+				return
+			}
+			respond(w, 200, map[string]any{"ok": true, "selected": h.manager.RemotePeerSelection(body.Name)})
+		default:
+			w.Header().Set("Allow", "GET, POST")
+			fail(w, 405, "method not allowed")
+		}
 	case "/api/accepts-mail":
 		switch r.Method {
 		case http.MethodGet:
@@ -357,7 +382,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Bootstrap metadata for the page: where the UI connects, and which build
 		// is answering. The version comes from the binary, so a page served by an
 		// upgraded process shows the new one on the next load.
-		respond(w, 200, map[string]string{"identity": h.identity, "version": core.Version, "remote_host": h.manager.RemoteHost()})
+		respond(w, 200, map[string]any{"identity": h.identity, "version": core.Version, "remote_host": h.manager.RemoteHost(), "remote_peers": h.manager.RemotePeers()})
 	case "/api/models":
 		if !method(w, r, http.MethodGet) {
 			return
@@ -816,11 +841,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			respond(w, 200, view)
 		case http.MethodPost:
 			var body struct {
-				Name            string `json:"name"`
-				Manifest        string `json:"manifest"`
-				ApproveCommands bool   `json:"approve_commands"`
-				Model           string `json:"model"`
-				Reasoning       string `json:"reasoning"`
+				Name            string   `json:"name"`
+				Manifest        string   `json:"manifest"`
+				ApproveCommands bool     `json:"approve_commands"`
+				Model           string   `json:"model"`
+				Reasoning       string   `json:"reasoning"`
+				RemotePeers     []string `json:"remote_peers"`
 			}
 			if !decode(w, r, &body) {
 				return
@@ -845,6 +871,13 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				_ = h.manager.Delete(view.Name)
 				fail(w, 400, err.Error())
 				return
+			}
+			if len(body.RemotePeers) > 0 {
+				if err := h.manager.SetRemotePeers(view.Name, body.RemotePeers); err != nil {
+					_ = h.manager.Delete(view.Name)
+					fail(w, 400, err.Error())
+					return
+				}
 			}
 			respond(w, 201, view)
 		default:
@@ -970,11 +1003,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var body struct {
-			Name       string `json:"name"`
-			WorkingDir string `json:"working_dir"`
-			Role       string `json:"role"`
-			Model      string `json:"model"`
-			Reasoning  string `json:"reasoning"`
+			Name        string   `json:"name"`
+			WorkingDir  string   `json:"working_dir"`
+			Role        string   `json:"role"`
+			Model       string   `json:"model"`
+			Reasoning   string   `json:"reasoning"`
+			RemotePeers []string `json:"remote_peers"`
 		}
 		if !decode(w, r, &body) {
 			return
@@ -996,6 +1030,13 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_ = h.manager.Delete(meta.Name)
 			fail(w, 400, err.Error())
 			return
+		}
+		if len(body.RemotePeers) > 0 {
+			if err := h.manager.SetRemotePeers(meta.Name, body.RemotePeers); err != nil {
+				_ = h.manager.Delete(meta.Name)
+				fail(w, 400, err.Error())
+				return
+			}
 		}
 		respond(w, http.StatusCreated, meta)
 	case "/api/delete":

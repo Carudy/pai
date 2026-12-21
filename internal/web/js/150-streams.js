@@ -313,6 +313,8 @@ async function createSession(e) {
   // Omit unset settings so the request stays the older {name, working_dir, role}
   // shape and the server keeps its configured defaults.
   const body = {name, working_dir:cwd, role:selectedRole()};
+  const peers = selectedCreatePeers();
+  if (peers.length) body.remote_peers = peers;
   if (model) body.model = model;
   if (reasoning) body.reasoning = reasoning;
   const version = generation;
@@ -337,6 +339,8 @@ async function createResident(name) {
   } catch (err) { error(err); return; }
   const version = generation;
   const body = {name, manifest, approve_commands: $('service-approve').checked};
+  const peers = selectedCreatePeers();
+  if (peers.length) body.remote_peers = peers;
   const model = normalizeModel($('create-model').value), reasoning = $('create-reasoning').value;
   if (model) body.model = model;
   if (reasoning) body.reasoning = reasoning;

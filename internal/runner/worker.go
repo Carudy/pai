@@ -203,6 +203,9 @@ func (w *worker) snapshotLocked() Snapshot {
 	s.Reasoning = w.reasoning
 	s.TrustAll = w.m.trustAll[w.name]
 	s.AcceptsMail = w.m.acceptsMail[w.name]
+	if ps := w.m.remotePeers[w.name]; len(ps) > 0 {
+		s.RemotePeers = append([]string(nil), ps...)
+	}
 	s.TrustedCmds = w.m.commandTrustLocked(w.name)
 	s.TrustedTools = w.m.toolTrustLocked(w.name)
 	s.Usage, s.TotalUsage, s.UsageCalls = w.usage, w.totalUsage, w.usageCalls
