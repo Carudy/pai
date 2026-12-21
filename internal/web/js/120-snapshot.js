@@ -79,9 +79,11 @@ function snapshot(s) {
   if (s.state !== 'busy' || s.pending) flushReasoning();
     else if (s.reasoning !== undefined) {
       thinking = String(s.reasoning).slice(-liveTextLimit);
-      $('reasoning-text').textContent = thinking;
+      const reasoningEl = $('reasoning-text');
+      const followReasoning = reasoningAtBottom(reasoningEl);
+      reasoningEl.textContent = thinking;
       if (thinking) showReasoning(); else { $('reasoning-preview').hidden = true; $('reasoning-status').textContent = 'done'; }
-      $('reasoning-text').scrollTop = $('reasoning-text').scrollHeight;
+      pinReasoning(reasoningEl, followReasoning);
     }
   const detail = s.active_tool ? statusText(s.active_tool.Detail) : '';
     $('state-icon').textContent = statusIcon(s);

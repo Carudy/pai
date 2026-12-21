@@ -161,6 +161,9 @@ reasoning events carry deltas, not repeated full text. Reasoning is transient
 and cleared when the model moves to another action. In the browser it streams
 only in the dedicated "Thinking…" preview; when the step ends the finished
 block is appended once to the activity log, so the two never show it at once.
+The preview follows the tail only while the reader is at the bottom: scrolling
+up to read earlier thinking is not yanked back by the next delta, and scrolling
+back down re-arms the follow.
 
 CLI and web both respect `[app] streaming` (default `true`). Explicit `false`
 uses blocking provider completion, so reasoning appears only after completion.
@@ -515,6 +518,7 @@ the order is the contract.
 | `js/40-api.js` | the fetch wrapper, the idle timer, DOM helpers |
 | `js/50-theme.js` | theme, layout collapse, panel toggles |
 | `js/60-service.js` | the resident-service view |
+| `js/65-queue.js` | the queued-messages panel (list, edit, delete waiting input) |
 | `js/70-manifest.js` | the manifest editor (form ↔ TOML) |
 | `js/80-controls.js` | create panel, trust switches, composer |
 | `js/90-render.js` | turn cards: headings, prose, action badge |

@@ -127,6 +127,18 @@ function initReplyNavResize() {
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
 }
+// The reasoning block follows the tail only while the reader is at the bottom.
+// Scrolling up to read earlier thinking must not be yanked back by the next
+// delta; scrolling back down re-arms the follow.
+function reasoningAtBottom(el) {
+  if (!el) return true;
+  // A fresh (empty) block starts at its top and always follows the first text.
+  if (!el.textContent) return true;
+  return el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+}
+function pinReasoning(el, follow) {
+  if (el && follow) el.scrollTop = el.scrollHeight;
+}
 // Reasoning is a sub-widget of the context panel, not a floating box: showing it
 // reveals the widget and opens the streaming block while the model is thinking.
 function showReasoning() {

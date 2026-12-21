@@ -31,8 +31,10 @@ function activity(event) {
     // While the model thinks, the block streams into the inline preview card.
     // flushReasoning collapses it into the transcript flow when a step ends.
     currentStep = null; thinking = (thinking + String(data)).slice(-liveTextLimit);
-    $('reasoning-text').textContent = thinking; showReasoning();
-    $('reasoning-text').scrollTop = $('reasoning-text').scrollHeight;
+    const reasoningEl = $('reasoning-text');
+    const followReasoning = reasoningAtBottom(reasoningEl);
+    reasoningEl.textContent = thinking; showReasoning();
+    pinReasoning(reasoningEl, followReasoning);
     return;
   }
   if (type !== 'notice' && type !== 'snapshot') flushReasoning();

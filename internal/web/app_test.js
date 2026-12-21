@@ -344,6 +344,16 @@ assert.ok(!page.get('live-progress').textContent.includes('first second'), 'live
 assert.equal(page.get('reasoning-preview').hidden, false);
 assert.equal(page.get('reasoning-text').textContent, 'first second');
 assert.equal(page.get('reasoning-text').scrollTop, 1000);
+// Reading earlier thinking must not be yanked back to the tail by the next
+// delta; scrolling back to the bottom re-arms the follow.
+page.run("$('reasoning-text').scrollTop = 200; activity({type:'reasoning',data:' third'})");
+assert.equal(page.get('reasoning-text').textContent, 'first second third', 'the text still grows while scrolled up');
+assert.equal(page.get('reasoning-text').scrollTop, 200, 'scrolled-up reasoning does not jump to the tail');
+page.run("$('reasoning-text').scrollTop = 1000; activity({type:'reasoning',data:' fourth'})");
+assert.equal(page.get('reasoning-text').scrollTop, 1000, 'at the bottom the follow resumes');
+assert.equal(page.run('reasoningAtBottom(null)'), true, 'a missing element never blocks');
+assert.equal(page.run("$('reasoning-text').scrollHeight = 400; $('reasoning-text').scrollTop = 0; reasoningAtBottom($('reasoning-text'))"), true, 'content that does not overflow is always at the bottom');
+page.run("$('reasoning-text').scrollHeight = 1000; $('reasoning-text').scrollTop = 1000");
 page.run("historyTotal=0; activity({type:'tool_call',data:{Name:'execute',Detail:'echo ok'}}); activity({type:'tool_output',data:'ok\\n'}); activity({type:'tool_result',data:{OK:true,Message:'finished'}})");
 assert.equal(page.get('reasoning-preview').hidden, true);
 assert.equal(page.get('reasoning-text').textContent, '');
