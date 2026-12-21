@@ -77,7 +77,10 @@ type serviceTestBackend struct {
 	// nackDelays/nackDead record the runner's retry policy decision.
 	nackDelays []time.Duration
 	nackDead   []bool
-	nextWake   *time.Time
+	// deferred/deferDelays record soft retries: attempts are not spent.
+	deferred    []int64
+	deferDelays []time.Duration
+	nextWake    *time.Time
 	// nextEventAt is what NextEventAt reports; tests set it to model a pending
 	// retry that has no watcher timer. nextEventErr models an unreadable store.
 	nextEventAt  *time.Time
@@ -157,6 +160,14 @@ func (b *serviceTestBackend) NackEvent(_ string, id int64, _ error, retryAfter t
 	b.nacked = append(b.nacked, id)
 	b.nackDelays = append(b.nackDelays, retryAfter)
 	b.nackDead = append(b.nackDead, dead)
+	return nil
+}
+
+func (b *serviceTestBackend) DeferEvent(_ string, id int64, _ error, retryAfter time.Duration) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.deferred = append(b.deferred, id)
+	b.deferDelays = append(b.deferDelays, retryAfter)
 	return nil
 }
 

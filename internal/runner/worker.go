@@ -57,6 +57,9 @@ type worker struct {
 	sessionID string
 	inbox     *ServiceInbox
 	parked    bool // waiting for a human answer; suppress the report heartbeat
+	// softRetries counts consecutive soft (model/transport) failures; a success
+	// resets it. It is the retry budget for the service, separate from events.
+	softRetries int
 	// groupDirty asks Activate to retire this worker so its next preparation
 	// rebuilds the frozen prompt head (roster, shared goal, group tools). A group
 	// write sets it; only Activate consumes it, because that is the one point where

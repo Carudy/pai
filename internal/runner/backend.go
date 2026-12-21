@@ -182,6 +182,9 @@ type ServiceEventBackend interface {
 	// dead state when dead is true. The runner owns the retry policy; the backend
 	// only persists the decision.
 	NackEvent(sessionID string, id int64, cause error, retryAfter time.Duration, dead bool) error
+	// DeferEvent returns an event to pending after retryAfter without counting an
+	// attempt: a soft model failure is retried on the host's timer.
+	DeferEvent(sessionID string, id int64, cause error, retryAfter time.Duration) error
 	DueEvents(sessionID string, now time.Time, limit int) ([]core.Event, error)
 	// NextEventAt is the earliest pending retry time (zero/false when none). The
 	// scheduler uses it so a nacked or recovered event always schedules its own

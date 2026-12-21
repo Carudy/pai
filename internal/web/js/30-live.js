@@ -50,7 +50,7 @@ function statusText(value) { return String(value || '').replace(/[\x00-\x1f\x7f]
 // One emoji per phase, at the head of the status line. The spinner keeps its own
 // job — it says the machine is working — so the generic model waits spin, while a
 // phase that is waiting on the reader (a prompt, a question) shows a still glyph.
-const phaseIcons = {starting:'⏳', waiting_model:'⏳', reasoning:'🤔', tool:'🔧', compacting:'🗜', waiting_approval:'🙋', waiting_question:'❓', awaiting:'💤', suspended:'💤', parked:'⏸', stopped:'⛔'};
+const phaseIcons = {starting:'⏳', waiting_model:'⏳', reasoning:'🤔', tool:'🔧', compacting:'🗜', waiting_approval:'🙋', waiting_question:'❓', awaiting:'💤', suspended:'💤', parked:'⏸', retrying:'🔁', stopped:'⛔'};
 const spinningPhases = new Set(['starting', 'waiting_model']);
 function statusIcon(s) {
   if (s.pending) return s.pending.kind === 'confirm' ? '🙋' : '❓';
@@ -62,9 +62,9 @@ function phaseLabel(s) {
     const tool = s.active_tool;
     return 'Running ' + statusText(tool.Name || 'tool') + (tool.Target ? ' · ' + statusText(tool.Target) : '');
   }
-  const known = {starting:'Starting…', waiting_model:'Waiting for model response', reasoning:'Receiving reasoning', tool:'Running tool', compacting:'Compressing history…', waiting_approval:'Waiting for approval', waiting_question:'Waiting for answer', awaiting:'Awaiting instruction', suspended:'Idle · sleeping until the next wake', parked:'Parked · waiting for an answer', stopped:'Stopped'};
+  const known = {starting:'Starting…', waiting_model:'Waiting for model response', reasoning:'Receiving reasoning', tool:'Running tool', compacting:'Compressing history…', waiting_approval:'Waiting for approval', waiting_question:'Waiting for answer', awaiting:'Awaiting instruction', suspended:'Idle · sleeping until the next wake', parked:'Parked · waiting for an answer', retrying:'Retrying after a soft failure…', stopped:'Stopped'};
   const phase = s.phase || s.state;
-  return known[phase] || (s.state === 'suspended' ? 'Idle · sleeping until the next wake' : s.state === 'parked' ? 'Parked · waiting for an answer' : s.state === 'stopped' ? 'Stopped' : 'Waiting for model response');
+  return known[phase] || (s.state === 'suspended' ? 'Idle · sleeping until the next wake' : s.state === 'parked' ? 'Parked · waiting for an answer' : s.state === 'retrying' ? 'Retrying after a soft failure…' : s.state === 'stopped' ? 'Stopped' : 'Waiting for model response');
 }
 // The short vocabulary shared by the sidebar row and the service bar. The header
 // adds phase detail on top of the same words, so the two never disagree.
@@ -72,6 +72,7 @@ function serviceStateLabel(state) {
   switch (String(state || '')) {
     case 'suspended': return 'Idle';
     case 'parked': return 'Parked';
+    case 'retrying': return 'Retrying';
     case 'stopped': return 'Stopped';
     case 'busy': return 'Working';
     case 'starting': return 'Starting…';

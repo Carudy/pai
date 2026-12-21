@@ -357,6 +357,20 @@ func (b *serveBackend) NackEvent(_ string, id int64, cause error, retryAfter tim
 	return store.NackEvent(id, time.Now().Add(retryAfter), msg, dead)
 }
 
+func (b *serveBackend) DeferEvent(_ string, id int64, cause error, retryAfter time.Duration) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	store, err := b.serviceStore()
+	if err != nil {
+		return err
+	}
+	msg := ""
+	if cause != nil {
+		msg = cause.Error()
+	}
+	return store.DeferEvent(id, time.Now().Add(retryAfter), msg)
+}
+
 func (b *serveBackend) DueEvents(sessionID string, now time.Time, limit int) ([]core.Event, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

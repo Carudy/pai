@@ -259,6 +259,15 @@ WHERE id = ?`, state, retryAt.Unix(), lastErr, id)
 	return err
 }
 
+// DeferEvent returns an event to pending at retryAt, leaving attempts alone: a
+// soft model failure is not the event's fault and must not spend its budget.
+func (s *sqliteStore) DeferEvent(id int64, retryAt time.Time, lastErr string) error {
+	_, err := s.db.Exec(`UPDATE events
+SET state = 'pending', available_at = ?, lease_until = NULL, last_error = ?
+WHERE id = ?`, retryAt.Unix(), lastErr, id)
+	return err
+}
+
 func (s *sqliteStore) PendingEvents(sessionID string) (int, error) {
 	var n int
 	err := s.db.QueryRow(`SELECT COUNT(1) FROM events WHERE session_id = ? AND state IN ('pending', 'leased')`, sessionID).Scan(&n)

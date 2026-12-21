@@ -26,6 +26,26 @@ var ErrTruncatedResponse = errors.New("no complete JSON object in AI response (u
 // attempt rather than losing the whole run over one field.
 var ErrMissingReason = errors.New(`"reason" must not be empty`)
 
+// ErrModelReplyInvalid marks a reply that still could not be parsed into an
+// action after the format retries. It is the model's soft failure (not a config
+// or transport problem), so a resident service retries it on its own timer.
+var ErrModelReplyInvalid = errors.New("model reply was not a usable action")
+
+// ModelReplyError is the exhausted-format-retry failure. Its message keeps the
+// historical wording; Is lets callers classify it without parsing the text.
+type ModelReplyError struct {
+	Attempts int
+	Err      error
+}
+
+func (e *ModelReplyError) Error() string {
+	return fmt.Sprintf("AI failed to produce valid JSON after %d attempts: %v", e.Attempts, e.Err)
+}
+func (e *ModelReplyError) Unwrap() error { return e.Err }
+func (e *ModelReplyError) Is(target error) bool {
+	return target == ErrModelReplyInvalid
+}
+
 // missingReasonPlaceholder is what a kept reply shows when the model never
 // produced a reason. It is visibly not a real reason, so the omission stays
 // discoverable instead of looking like the model's own words.
@@ -631,7 +651,7 @@ func ParseResponseWithRetryMeta(
 			p.Logger.Debugf("[AI Retry Output]:\n%s\n", content)
 		}
 	}
-	return nil, history, fmt.Errorf("AI failed to produce valid JSON after %d attempts: %w", maxFormatRetries, err)
+	return nil, history, &ModelReplyError{Attempts: maxFormatRetries, Err: err}
 }
 
 // formatRetryMessage is the correction fed back after a reply failed parsing or

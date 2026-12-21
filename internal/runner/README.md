@@ -38,7 +38,12 @@ recovered event cannot leave the session idle until an unrelated message. A
 failed queue read is treated as a retry, never as an empty queue. Failed
 activations back off (30s, 2m, 10m, 30m, then 1h) and are dead-lettered after
 the fifth retry; the dead entry stays visible in the service queue rather than
-being retried forever. Queue order is
+being retried forever. A *soft* failure — the model or its transport (unusable
+reply after the format retries, a stalled stream, HTTP 429/5xx, a network error)
+— is retried on its own backoff (15s, 30s, 1m, 2m, 5m, 10m) without spending the
+event's attempts (`DeferEvent`); the worker shows `retrying` and the driver keeps
+running. After six consecutive soft failures the failure becomes hard: the
+events are nacked and the worker stops. A success clears the streak. Queue order is
 numeric: `Event.Priority`
 descending (bigger is more urgent), with class defaults ranging from safety 100
 to telemetry 10; a probe's manifest `priority` overrides its watcher/timer

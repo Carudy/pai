@@ -39,6 +39,7 @@ const (
 	StateAwaiting  = "awaiting"
 	StateSuspended = "suspended"
 	StateParked    = "parked"
+	StateRetrying  = "retrying"
 	StateStopped   = "stopped"
 )
 

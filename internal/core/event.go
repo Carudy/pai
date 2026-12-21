@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"sort"
 	"strconv"
 	"time"
@@ -174,7 +175,15 @@ type WakeResult struct {
 	Outcome string
 	Status  string
 	Err     error
+	// Soft marks a failure the host should retry on its own timer (the model or
+	// its transport) rather than treat as a hard stop that needs a person.
+	Soft bool
 }
+
+// ErrSoftRetryExhausted is returned by Inbox.Done when a soft failure has used
+// up the host's retry budget: the driver must stop the activation with the
+// original error instead of continuing.
+var ErrSoftRetryExhausted = errors.New("soft retry budget exhausted")
 
 // Inbox is the service driver's input. Next blocks for the next wake, Poll is
 // for a step-boundary check, and Done acks on success or nacks on failure.

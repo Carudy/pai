@@ -18,6 +18,8 @@ import (
 
 type serviceResult struct {
 	err error
+	// retryAt is when a soft failure should be tried again; nil otherwise.
+	retryAt *time.Time
 }
 
 // eventRetryDelays is the backoff for a failed activation. It is bounded: a
@@ -31,6 +33,34 @@ var eventRetryDelays = []time.Duration{
 	10 * time.Minute,
 	30 * time.Minute,
 	time.Hour,
+}
+
+// softRetryDelays is the backoff for a soft (model/transport) failure. It is a
+// separate budget from the event retry policy: a flaky provider must not burn
+// an event's delivery attempts, or a short outage would dead-letter real work.
+// After maxSoftRetries the failure is treated as hard and the service stops so
+// the operator sees it.
+var softRetryDelays = []time.Duration{
+	15 * time.Second,
+	30 * time.Second,
+	time.Minute,
+	2 * time.Minute,
+	5 * time.Minute,
+	10 * time.Minute,
+}
+
+// maxSoftRetries is the retry budget for one soft failure streak; keep it in
+// step with softRetryDelays.
+const maxSoftRetries = 6
+
+func softRetryDelay(attempt int) time.Duration {
+	if attempt < 1 {
+		attempt = 1
+	}
+	if attempt > len(softRetryDelays) {
+		return softRetryDelays[len(softRetryDelays)-1]
+	}
+	return softRetryDelays[attempt-1]
 }
 
 func eventRetryPolicy(attempt int) (time.Duration, bool) {
@@ -232,12 +262,15 @@ func (m *Manager) Activate(ctx context.Context, name string, wake core.Wake) (*t
 		wake.Situation = renderSituation(wake, m.openWatchers(w, wake))
 	}
 	m.diag(Diagnostic{Session: name, Kind: "activation", Outcome: "start", Detail: wakeSummary(wake.Reason, len(wake.Events))})
-	_, err = w.activate(ctx, wake)
+	next, err := w.activate(ctx, wake)
 	if err != nil {
 		// The wake's events were nacked with a backoff; make sure the scheduler
 		// looks again even if no watcher would have woken the service.
 		retry := time.Now().Add(pendingRetryDelay)
 		probeNext = earlier(probeNext, &retry)
+		if next != nil {
+			probeNext = earlier(probeNext, next)
+		}
 		m.diag(Diagnostic{Session: name, Kind: "activation", Outcome: "failed", Detail: err.Error()})
 	}
 	at := m.nextServiceWake(name, probeNext, time.Now())
@@ -768,7 +801,7 @@ func (w *worker) activate(ctx context.Context, wake core.Wake) (*time.Time, erro
 	}
 	select {
 	case result := <-w.activation:
-		return nil, result.err
+		return result.retryAt, result.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-w.ctx.Done():
@@ -779,6 +812,53 @@ func (w *worker) activate(ctx context.Context, wake core.Wake) (*time.Time, erro
 // serviceDone acknowledges the wake's events, records how the activation ended,
 // and returns the worker to suspended or parked.
 func (w *worker) serviceDone(wake core.Wake, res core.WakeResult) error {
+	if res.Err != nil && res.Soft {
+		if retryAt, ok := w.deferSoftRetry(wake, res); ok {
+			// The events (or a synthetic retry event) are deferred, not nacked: a
+			// soft model failure must not spend the event's delivery budget.
+			wait := time.Until(*retryAt).Round(time.Second)
+			w.m.diag(Diagnostic{Session: w.name, Kind: "activation", Outcome: "retrying",
+				Detail: fmt.Sprintf("%s; retry in %s (attempt %d/%d)",
+					boundedPayload(res.Err.Error(), "soft failure"), wait, w.softRetries, maxSoftRetries)})
+			state, phase := StateRetrying, "retrying"
+			status := fmt.Sprintf("retrying in %s (attempt %d/%d): %s", wait, w.softRetries, maxSoftRetries, res.Err.Error())
+			w.m.mu.Lock()
+			if w.state != StateStopped {
+				w.state, w.phase = state, phase
+				w.parked = false
+				w.failure = res.Err.Error()
+				w.emitLocked(state, nil)
+			}
+			w.m.mu.Unlock()
+			if sb, ok := w.m.backend.(ServiceStateBackend); ok {
+				if err := sb.SetServiceState(w.name, state, status); err != nil {
+					w.emit("error", "could not persist the service state: "+err.Error())
+				}
+			}
+			select {
+			case w.activation <- serviceResult{err: res.Err, retryAt: retryAt}:
+			default:
+			}
+			return nil
+		}
+		// The retry budget is spent: fall through to the hard failure path so the
+		// operator sees a stopped service instead of an endless retry loop.
+		w.m.diag(Diagnostic{Session: w.name, Kind: "activation", Outcome: "retry exhausted",
+			Detail: fmt.Sprintf("%s after %d soft retries", boundedPayload(res.Err.Error(), "soft failure"), maxSoftRetries)})
+		w.softRetries = 0
+		if err := w.ackWake(wake, res.Err); err != nil {
+			w.emit("error", "could not nack after retry exhaustion: "+err.Error())
+		}
+		w.persistErrorState(res)
+		select {
+		case w.activation <- serviceResult{err: res.Err}:
+		default:
+		}
+		return core.ErrSoftRetryExhausted
+	}
+	if res.Err == nil {
+		w.softRetries = 0
+	}
 	ackErr := w.ackWake(wake, res.Err)
 	if ackErr == nil && res.Err == nil {
 		// The events are gone from the queue, so the watchers behind them have
@@ -830,6 +910,73 @@ func (w *worker) serviceDone(wake core.Wake, res core.WakeResult) error {
 	default:
 	}
 	return ackErr
+}
+
+// deferSoftRetry arranges a retry for a soft (model/transport) failure on its
+// own backoff, without spending the event delivery budget. ok is false when the
+// retry budget is exhausted.
+func (w *worker) deferSoftRetry(wake core.Wake, res core.WakeResult) (*time.Time, bool) {
+	attempt := w.softRetries + 1
+	if attempt > maxSoftRetries {
+		return nil, false
+	}
+	delay := softRetryDelay(attempt)
+	retryAt := time.Now().Add(delay)
+	w.softRetries = attempt
+	eb, ok := w.m.backend.(ServiceEventBackend)
+	if !ok || w.sessionID == "" {
+		return &retryAt, true
+	}
+	deferred := false
+	for _, ev := range wake.Events {
+		if ev.ID == 0 {
+			continue
+		}
+		if err := eb.DeferEvent(w.sessionID, ev.ID, res.Err, delay); err != nil {
+			w.emit("error", "could not defer event for retry: "+err.Error())
+			continue
+		}
+		deferred = true
+	}
+	if !deferred {
+		// No durable event carries the retry (a bare timer or a probe): queue one
+		// so the service wakes on its own timer instead of going idle. The dedupe
+		// key keeps repeated failures from piling up retry events.
+		ev := core.Event{
+			Session: w.sessionID, Class: core.EventTimer, Kind: "retry", Source: "retry",
+			Payload: boundedPayload(res.Err.Error(), "soft failure"), At: retryAt,
+			DedupKey: "soft-retry",
+		}
+		if _, err := eb.AppendEvent(w.sessionID, ev); err != nil {
+			w.emit("error", "could not queue a retry: "+err.Error())
+		}
+	}
+	return &retryAt, true
+}
+
+// persistErrorState records the suspended-with-error view a hard failure leaves
+// behind, so a restart or the service panel shows the reason it stopped.
+func (w *worker) persistErrorState(res core.WakeResult) {
+	state, status := StateSuspended, res.Status
+	if status == "" && res.Err != nil {
+		status = res.Err.Error()
+	}
+	w.m.mu.Lock()
+	if w.state != StateStopped {
+		w.state, w.phase = state, "suspended"
+		w.parked = false
+		w.failure = ""
+		if res.Err != nil {
+			w.failure = res.Err.Error()
+		}
+		w.emitLocked(state, nil)
+	}
+	w.m.mu.Unlock()
+	if sb, ok := w.m.backend.(ServiceStateBackend); ok {
+		if err := sb.SetServiceState(w.name, state, status); err != nil {
+			w.emit("error", "could not persist the service state: "+err.Error())
+		}
+	}
 }
 
 func (w *worker) ackWake(wake core.Wake, cause error) error {
@@ -1117,6 +1264,8 @@ func renderSituation(wake core.Wake, open []openItem) string {
 			// Host-written on behalf of a colleague; the body is also recorded as a
 			// KindMail turn, so naming the assigner here keeps provenance visible.
 			fmt.Fprintf(&b, "- task assigned by %q: %s\n", strings.TrimPrefix(ev.Source, "session:"), boundedPayload(ev.Payload, "check the board"))
+		case ev.Source == "retry" && ev.Kind == "retry":
+			fmt.Fprintf(&b, "- retrying after a soft failure: %s\n", boundedPayload(ev.Payload, "model/transport error"))
 		default:
 			fmt.Fprintf(&b, "- [%s] %s: %s\n", ev.Class, ev.Source, boundedPayload(ev.Payload, ""))
 		}

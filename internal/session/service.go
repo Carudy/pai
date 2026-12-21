@@ -74,6 +74,10 @@ type ServiceStore interface {
 	// NackEvent returns an event to pending (or moves it to dead) with a retry
 	// time and the failure reason.
 	NackEvent(id int64, retryAt time.Time, lastErr string, dead bool) error
+	// DeferEvent puts an event back to pending at retryAt without counting an
+	// attempt. A soft (model/transport) failure is retried on the host's timer,
+	// not against the event's delivery budget.
+	DeferEvent(id int64, retryAt time.Time, lastErr string) error
 	// PendingEvents counts pending and leased events for a snapshot.
 	PendingEvents(sessionID string) (int, error)
 	// ResetLeases returns in-flight events to pending; no worker survives a process.

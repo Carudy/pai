@@ -510,6 +510,7 @@ func (b *multiServiceBackend) AckEvents(string, []int64) error { return nil }
 func (b *multiServiceBackend) NackEvent(string, int64, error, time.Duration, bool) error {
 	return nil
 }
+func (b *multiServiceBackend) DeferEvent(string, int64, error, time.Duration) error { return nil }
 func (b *multiServiceBackend) DueEvents(string, time.Time, int) ([]core.Event, error) {
 	return nil, nil
 }

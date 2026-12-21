@@ -82,10 +82,19 @@ func RunService(ctx context.Context, cfg *config.UserConfig, rt *Runtime, rp *ch
 		if ctx.Err() != nil {
 			actErr = ctx.Err()
 		}
-		if doneErr := inbox.Done(wake, wakeResult(result, actErr)); doneErr != nil {
+		wr := wakeResult(result, actErr)
+		if doneErr := inbox.Done(wake, wr); doneErr != nil {
+			if errors.Is(doneErr, core.ErrSoftRetryExhausted) && actErr != nil {
+				return actErr
+			}
 			return fmt.Errorf("ack service wake: %w", doneErr)
 		}
 		if actErr != nil {
+			if wr.Soft {
+				// The host deferred the retry on its own timer; stay resident and
+				// wait for the next wake.
+				continue
+			}
 			return actErr
 		}
 	}
@@ -242,5 +251,5 @@ func wakeResult(res activationResult, cause error) core.WakeResult {
 			status = cause.Error()
 		}
 	}
-	return core.WakeResult{Outcome: out, Status: status, Err: cause}
+	return core.WakeResult{Outcome: out, Status: status, Err: cause, Soft: cause != nil && isSoftError(cause)}
 }
