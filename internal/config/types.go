@@ -47,6 +47,13 @@ type ServeConfig struct {
 	// MaxResident bounds prepared service runtimes, evicted least-recently-used.
 	// Zero means unbounded.
 	MaxResident int
+	// AcceptMail opens POST /api/mailbox, the cross-host inbox. Off by default:
+	// an installation that does not run peers exposes no inbound endpoint.
+	AcceptMail bool
+	// MailboxToken is the dedicated bearer token for the mailbox endpoint. Empty
+	// means the serve token is accepted, which lets any peer holding it call the
+	// whole API; a separate token is the safer default once peers are real.
+	MailboxToken string
 }
 
 // Built-in serve limits. The chat bound is generous because an idle worker is
@@ -324,8 +331,10 @@ type tomlConfig struct {
 	Serve struct {
 		// Pointers so an omitted key keeps the built-in default: 0 is a meaningful
 		// value for max_resident (unbounded).
-		MaxActiveSessions *int `toml:"max_active_sessions"`
-		MaxResident       *int `toml:"max_resident"`
+		MaxActiveSessions *int   `toml:"max_active_sessions"`
+		MaxResident       *int   `toml:"max_resident"`
+		AcceptMail        bool   `toml:"accept_mail"`
+		MailboxToken      string `toml:"mailbox_token"`
 	} `toml:"serve"`
 }
 
@@ -631,6 +640,8 @@ func (cfg *UserConfig) fromTOML(raw *tomlConfig) {
 	if raw.Serve.MaxResident != nil {
 		cfg.Serve.MaxResident = max(*raw.Serve.MaxResident, 0)
 	}
+	cfg.Serve.AcceptMail = raw.Serve.AcceptMail
+	cfg.Serve.MailboxToken = strings.TrimSpace(raw.Serve.MailboxToken)
 	ctx := raw.Context
 	if ctx.ExecLimit > 0 {
 		cfg.Context.ExecLimit = ctx.ExecLimit

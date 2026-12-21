@@ -116,6 +116,14 @@ type MailMeta struct {
 	Hops  int
 }
 
+// RemoteMailer sends a message to a session on another host by its remote
+// address "<session>@<host>". It is separate from Mailer because its addressing
+// is explicit and its delivery leaves the host; a host without an address book
+// leaves it nil and the remote_mail tool reports that.
+type RemoteMailer interface {
+	DeliverRemoteMail(from, to, text string, meta MailMeta) (int, error)
+}
+
 // Usage is token accounting for a single model call. Cached is the part of Prompt
 // the provider served from its prefix cache; it stays 0 for providers that report no
 // cache accounting, which a renderer should show as nothing rather than as a miss.

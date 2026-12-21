@@ -94,6 +94,7 @@ func (w *worker) run() {
 			copyCfg.Context.SummarizeAfterTokens = v
 		}
 		rt := &role.Runtime{WorkingDir: cwd, SessionBirth: meta.CreatedAt, TokenScale: meta.TokenScale, Provider: p, Recorder: rec, Observer: observer{w}, Prompter: w, Logger: w, Interactive: true, SessionName: w.name, Mailer: sessionMailer{m: w.m, from: w.name}}
+		rt.RemoteHosts = w.m.SetRemoteMailer(rt, w.name)
 		if archiver, ok := w.m.backend.(ArchiveBackend); ok {
 			rt.ArchiveDir = archiver.ArchiveDir(w.name)
 		}
@@ -201,6 +202,7 @@ func (w *worker) snapshotLocked() Snapshot {
 	s.Phase = w.phase
 	s.Reasoning = w.reasoning
 	s.TrustAll = w.m.trustAll[w.name]
+	s.AcceptsMail = w.m.acceptsMail[w.name]
 	s.TrustedCmds = w.m.commandTrustLocked(w.name)
 	s.TrustedTools = w.m.toolTrustLocked(w.name)
 	s.Usage, s.TotalUsage, s.UsageCalls = w.usage, w.totalUsage, w.usageCalls

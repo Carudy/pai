@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Carudy/pai/internal/config"
 	"github.com/Carudy/pai/internal/core"
 	"github.com/Carudy/pai/internal/provider"
 )
@@ -53,6 +54,14 @@ type Manager struct {
 	// worker, because the worker is recreated for each instruction while the
 	// setting must last for the session.
 	trustAll map[string]bool
+	// acceptsMail is a per-session inbox toggle: whether remote mail from a
+	// peer on /api/mailbox may be queued for this session. It lives here for the
+	// same reason as trustAll — the worker is recreated per instruction — and is
+	// persisted so a serve restart keeps the switch the settings card shows.
+	acceptsMail map[string]bool
+	// peerBook is the cross-host address book read from peers.toml: this host's
+	// name and where the remote hosts live. Nil means remote mail is off.
+	peerBook *config.Peers
 	// commandTrust is the per-session grant of command names the user allowed for
 	// this conversation: a "trust session" answer, or the composer's sudo switch. It
 	// lives here rather than on the runtime for the same reason as trustAll — the
@@ -919,6 +928,10 @@ func (m *Manager) Rename(name, newName string) error {
 		delete(m.trustAll, name)
 		m.trustAll[newName] = true
 	}
+	if m.acceptsMail[name] {
+		delete(m.acceptsMail, name)
+		m.acceptsMail[newName] = true
+	}
 	if v, ok := m.compactAfter[name]; ok {
 		delete(m.compactAfter, name)
 		m.compactAfter[newName] = v
@@ -992,6 +1005,7 @@ func (m *Manager) Delete(name string) error {
 	m.clearFailureLocked(name)
 	delete(m.entries, name)
 	delete(m.trustAll, name)
+	delete(m.acceptsMail, name)
 	delete(m.compactAfter, name)
 	// A deleted session must stop being scheduled; otherwise its timer would wake
 	// a name that no longer exists. reserveIdle left m.mu held for this update.

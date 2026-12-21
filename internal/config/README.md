@@ -28,9 +28,14 @@ See the [module map](../organization.md) for its near-leaf position.
   token is a credential: `Redacted` masks it and `ResetTemplate` keeps it, while
   the URL and origin reset with the rest. Flag/environment precedence is resolved
   in `cli`, not here.
-- `[serve]` holds the two runtime bounds for `pai serve`: `max_active_sessions`
+- `LoadPeers` reads the separate `peers.toml`: this host's name and the remote
+  hosts' base URLs/tokens (token env fallback `PAI_PEER_TOKEN_<HOST>`). Names
+  reach the prompt head; URLs and tokens stay in the host.
+- `[serve]` holds the two runtime bounds for `pai serve` — `max_active_sessions`
   (live chat runtimes; an idle one is evicted) and `max_resident` (prepared
-  service runtimes, 0 = unbounded). Both are optional pointers in the TOML so an
+  service runtimes, 0 = unbounded) — plus `accept_mail` (off by default; opens
+  `POST /api/mailbox`) and `mailbox_token` (the dedicated bearer for that
+  endpoint; unset falls back to the serve token only in the CLI). Both are optional pointers in the TOML so an
   omitted key keeps the built-in default — 0 is a meaningful `max_resident`. The
   command's flags override them.
 - `SetScalar` / `UnsetScalar` perform comment-preserving scalar edits.

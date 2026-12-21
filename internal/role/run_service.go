@@ -142,6 +142,17 @@ func recordDirectInput(rt *Runtime, conv *conversation, events []core.Event, del
 			}
 			text = mailTurn(header, ev.At, body)
 			kind = core.KindMail
+		case ev.Class == core.EventPeer && ev.Kind == "remote_mail":
+			body := strings.TrimSpace(ev.Payload)
+			if body == "" {
+				continue
+			}
+			// A remote peer is addressed by <session>@<host>; the host part is the
+			// trust boundary, so it stays in the header even after compaction.
+			sender := strings.TrimPrefix(ev.Source, "remote:")
+			header := "Remote mail from " + strconv.Quote(sender)
+			text = mailTurn(header, ev.At, body)
+			kind = core.KindMail
 		case ev.Class == core.EventPeer && ev.Kind == "broadcast":
 			body := strings.TrimSpace(ev.Payload)
 			if body == "" {

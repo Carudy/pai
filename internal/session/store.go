@@ -33,6 +33,8 @@ type Store interface {
 	SetStarred(name string, on bool) error
 	// SetTrustAll persists the session's auto-approval toggle across restarts.
 	SetTrustAll(name string, on bool) error
+	// SetAcceptsMail persists whether the session's inbox accepts remote mail.
+	SetAcceptsMail(name string, on bool) error
 	// SetCompactAfter persists the session's own compaction threshold in estimated
 	// tokens; a negative value clears it back to the configured default.
 	SetCompactAfter(name string, tokens int) error

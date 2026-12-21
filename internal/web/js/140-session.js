@@ -16,6 +16,7 @@ async function select(name, cwd, replaceURL = false) {
   updateJumpButtons();
   $('conversation').scrollTop = 0; autoScroll = false; lastScrollTop = 0; followTail = true; controls();
   loadTrustAll();
+  loadAcceptsMail();
   loadReasoning();
   loadCompactAfter();
   for (const row of $('sessions').children) { const active = row.dataset?.name === name; row.classList.toggle('selected', active); const open = row.firstElementChild; if (open) open.setAttribute('aria-current', active ? 'page' : 'false'); }
@@ -247,7 +248,7 @@ function clearWorkspace() {
   nameDirty = false; $('session-rename').value = '';
   liveCard = null; liveType = ''; liveText = ''; historyOffset = 0; historyTotal = 0; followTail = true;
   sessionBusy = false; liveModel = ''; modelDirty = false; roleDirty = false; cwdDirty = false; reasoningDirty = false; modelBlocked = false;
-  $('trust-all').checked = false;
+  $('trust-all').checked = false; if ($('accepts-mail')) $('accepts-mail').checked = false;
   queuedItems = []; applyQueueOpen(false); paintQueue();
   $('history').replaceChildren(); $('reply-nav').hidden = true; clearPending(); $('live-progress').replaceChildren(); $('notes-widget').hidden = true; $('error').textContent = '';
   clearReasoning(); clearReasoningLog(); contextEstimate = null; usageSnapshot({});

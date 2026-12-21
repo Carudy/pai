@@ -82,6 +82,38 @@ function controls() {
 function trustAllControls() {
   $('trust-all').disabled = !selected || trustAllApplying;
   $('trust-sudo').disabled = !selected || commandTrustApplying;
+  // Remote mail needs the resident inbox; the server refuses a chat session,
+  // and the checkbox says so before the click.
+  const accept = $('accepts-mail');
+  if (accept) {
+    accept.disabled = !selected || acceptsMailApplying || selectedMode !== 'service';
+    accept.title = selectedMode === 'service'
+      ? 'Let peers deliver remote mail to this session\'s inbox'
+      : 'Only a persistent session can accept remote mail';
+  }
+}
+async function loadAcceptsMail() {
+  const accept = $('accepts-mail');
+  if (!accept) return;
+  const version = generation, name = selected;
+  if (!name) { accept.checked = false; return; }
+  try {
+    const data = await api('accepts-mail?name=' + encodeURIComponent(name));
+    if (version !== generation || selected !== name) return;
+    accept.checked = !!data.accepts_mail;
+  } catch (e) { if (version === generation && selected === name) accept.checked = false; }
+}
+async function setAcceptsMail(on) {
+  const accept = $('accepts-mail');
+  if (!accept) return;
+  if (!selected) { accept.checked = false; return; }
+  const name = selected;
+  acceptsMailApplying = true; trustAllControls();
+  try {
+    await api('accepts-mail', {name, accepts_mail: on});
+    if (selected === name) { accept.checked = on; toast(on ? 'This session accepts remote mail' : 'Remote mail off for this session'); }
+  } catch (e) { error(e); accept.checked = !on; }
+  finally { acceptsMailApplying = false; trustAllControls(); }
 }
 async function loadTrustAll() {
   const version = generation, name = selected;

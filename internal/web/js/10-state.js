@@ -78,6 +78,7 @@ let modelList = [];
 // plain sentence: the model reads it like any other user turn.
 const AUTO_REPLY = 'Apply your plan.';
 let trustAllApplying = false;
+let acceptsMailApplying = false;
 let commandTrustApplying = false;
 let toastHost = null;
 let savedRole = '', roleDirty = false;

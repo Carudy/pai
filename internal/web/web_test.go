@@ -672,6 +672,60 @@ func TestCommandTrustAPI(t *testing.T) {
 	}
 }
 
+// The mailbox endpoint is a peer surface: closed unless accept_mail is on, and it
+// requires its own bearer token rather than a browser session. The session-level
+// inbox switch is a separate per-session setting.
+func TestMailboxAndAcceptsMailAPI(t *testing.T) {
+	m := runner.New(context.Background(), backend{}, 2)
+	t.Cleanup(m.Close)
+
+	// accept_mail off: the endpoint does not exist.
+	closed := New(m, Options{Token: "serve-token"})
+	if w := requestWithBearer(closed, "/api/mailbox", `{"from":"a@b","to":"one","text":"hi"}`, "serve-token"); w.Code != http.StatusNotFound {
+		t.Fatalf("mailbox off = %d %s, want 404", w.Code, w.Body.String())
+	}
+
+	// accept_mail on: the dedicated mailbox token opens the gate; the serve
+	// token and no token do not.
+	h := New(m, Options{Token: "serve-token", AcceptMail: true, MailboxToken: "mail-token"})
+	if w := requestWithBearer(h, "/api/mailbox", `{"from":"a@b","to":"one","text":"hi"}`, ""); w.Code != http.StatusForbidden {
+		t.Fatalf("no token = %d %s, want 403 (same-origin gate)", w.Code, w.Body.String())
+	}
+	if w := requestWithBearer(h, "/api/mailbox", `{"from":"a@b","to":"one","text":"hi"}`, "serve-token"); w.Code != http.StatusForbidden {
+		t.Fatalf("serve token = %d %s, want 403 (mailbox needs its own token, not the serve one)", w.Code, w.Body.String())
+	}
+	// With the token, the request reaches delivery; 'one' is not a resident inbox.
+	if w := requestWithBearer(h, "/api/mailbox", `{"from":"a@b","to":"one","text":"hi"}`, "mail-token"); w.Code != http.StatusNotFound {
+		t.Fatalf("mailbox deliver = %d %s, want 404", w.Code, w.Body.String())
+	}
+	if w := requestWithBearer(h, "/api/mailbox", `{"from":"bad","to":"one","text":"hi"}`, "mail-token"); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad sender = %d %s, want 400", w.Code, w.Body.String())
+	}
+
+	// The session inbox switch: false by default, refused for a chat session.
+	hOpen := New(m, Options{})
+	if w := request(hOpen, "GET", "/api/accepts-mail?name=one", "", nil, ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"accepts_mail":false`) {
+		t.Fatalf("initial read: %d %s", w.Code, w.Body.String())
+	}
+	if w := request(hOpen, "POST", "/api/accepts-mail", `{"name":"one","accepts_mail":true}`, nil, "http://pai.test"); w.Code != http.StatusBadRequest {
+		t.Fatalf("chat session accept = %d %s, want 400", w.Code, w.Body.String())
+	}
+	if w := request(hOpen, "POST", "/api/accepts-mail", `{"name":"ghost","accepts_mail":true}`, nil, "http://pai.test"); w.Code != http.StatusNotFound {
+		t.Fatalf("unknown session accept = %d %s, want 404", w.Code, w.Body.String())
+	}
+}
+
+func requestWithBearer(h http.Handler, path, body, token string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodPost, "http://pai.test"+path, strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
 func TestTrustAllAPI(t *testing.T) {
 	h, m := setup(t, "")
 	if w := request(h, "GET", "/api/trust-all?name=one", "", nil, ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"trust_all":false`) {

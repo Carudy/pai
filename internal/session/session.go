@@ -67,6 +67,10 @@ type Meta struct {
 	// auto-approval toggle, which survives a serve restart.
 	Starred  bool `json:"starred,omitempty"`
 	TrustAll bool `json:"trust_all,omitempty"`
+	// AcceptsMail says this session's inbox accepts remote mail from peers on
+	// its host's /api/mailbox. Only a persistent (resident) session can receive
+	// it, because only a resident session consumes durable events.
+	AcceptsMail bool `json:"accepts_mail,omitempty"`
 
 	// CompactAfter is the session's own compaction threshold in estimated tokens
 	// when it has one: 0 means never compact automatically, positive is the size.

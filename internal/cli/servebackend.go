@@ -38,7 +38,7 @@ func serveMeta(m session.Meta) runner.Meta {
 	return runner.Meta{Name: m.Name, ID: m.ID, Role: m.Role, Model: m.Model, Cwd: m.Cwd,
 		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt, Mode: m.Mode, State: m.State,
 		NextWake: m.NextWake, TokenScale: m.TokenScale(), Turns: m.Turns,
-		Starred: m.Starred, TrustAll: m.TrustAll, CompactAfter: m.CompactAfter}
+		Starred: m.Starred, TrustAll: m.TrustAll, AcceptsMail: m.AcceptsMail, CompactAfter: m.CompactAfter}
 }
 
 // The serve backend is the production implementation of the optional resident
@@ -1099,6 +1099,22 @@ func (b *serveBackend) SetCompactAfter(name string, tokens int) error {
 			return runner.ErrNotFound
 		}
 		return fmt.Errorf("set session compact after: %w", err)
+	}
+	return nil
+}
+
+// SetAcceptsMail persists whether a session's inbox accepts remote mail.
+func (b *serveBackend) SetAcceptsMail(name string, on bool) error {
+	if !session.ValidName(name) {
+		return errors.New("invalid session name")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := b.store.SetAcceptsMail(name, on); err != nil {
+		if errors.Is(err, session.ErrNotFound) {
+			return runner.ErrNotFound
+		}
+		return fmt.Errorf("set session accepts-mail: %w", err)
 	}
 	return nil
 }

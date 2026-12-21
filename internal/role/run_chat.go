@@ -81,6 +81,9 @@ func Run(ctx context.Context, cfg *config.UserConfig, rt *Runtime, history []pro
 	if rt.Tasks != nil {
 		sessionTools = []string{"task_add", "task_claim", "task_update", "task_list"}
 	}
+	if rt.RemoteMailer != nil && len(rt.RemoteHosts) > 0 {
+		sessionTools = append(sessionTools, "remote_mail")
+	}
 	rp, err := chat.LoadRolePromptWithOptions(cfg.DefaultRole, chat.PromptOptions{
 		Extra:           cfg.RoleExtra,
 		ExtraTools:      cfg.RoleExtraTools,
@@ -92,6 +95,9 @@ func Run(ctx context.Context, cfg *config.UserConfig, rt *Runtime, history []pro
 	})
 	if err != nil {
 		return fmt.Errorf("load role %q: %w", cfg.DefaultRole, err)
+	}
+	if len(rt.RemoteHosts) > 0 {
+		rp.SetRemote(rt.RemoteSelf, rt.RemoteHosts)
 	}
 	if err := checkToolCoverage(rp); err != nil {
 		return err

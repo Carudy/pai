@@ -231,6 +231,15 @@
                                     <button id="demote-schedule" type="button" title="Remove the schedule, its watchers, and its queued events; the transcript is kept" disabled hidden>Remove schedule</button>
                                 </form>
                             </div>
+                            <!-- Remote mail: a persistent session can open its inbox so a
+                                 peer host's /api/mailbox may deliver messages to it. -->
+                            <div class="config-row">
+                                <label class="switch" for="accepts-mail" title="Let peers deliver remote mail to this session's inbox (persistent sessions only)">
+                                    <input id="accepts-mail" type="checkbox" role="switch" disabled />
+                                    <span class="switch-track" aria-hidden="true"></span>
+                                    <span class="switch-text">Accept remote mail</span>
+                                </label>
+                            </div>
                         </div>
                         <!-- The manifest editor is a second VIEW of this card, not a
                              second dialog: a modal dialog paints in the platform's top

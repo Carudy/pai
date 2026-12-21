@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS turn_overrides (
 		{"starred_at", "INTEGER NOT NULL DEFAULT 0"},
 		{"trust_all", "INTEGER NOT NULL DEFAULT 0"},
 		{"compact_after", "INTEGER"},
+		{"accepts_mail", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		if err := s.ensureColumn("sessions", col[0], col[1]); err != nil {
 			return err
@@ -359,11 +360,12 @@ func (s *sqliteStore) Get(name string) (*Session, error) {
 		starredAt    int64
 		trustAll     int
 		compactAfter sql.NullInt64
+		acceptsMail  int
 	)
 	err := s.db.QueryRow(
-		`SELECT name, id, role, model, cwd, title, created_at, updated_at, prompt_tokens, prompt_estimate, mode, state, next_wake, starred_at, trust_all, compact_after
+		`SELECT name, id, role, model, cwd, title, created_at, updated_at, prompt_tokens, prompt_estimate, mode, state, next_wake, starred_at, trust_all, compact_after, accepts_mail
 		 FROM sessions WHERE name = ?`, name).
-		Scan(&m.Name, &m.ID, &m.Role, &m.Model, &m.Cwd, &m.Title, &createdAt, &updatedAt, &m.PromptTokens, &m.PromptEstimate, &m.Mode, &m.State, &nextWake, &starredAt, &trustAll, &compactAfter)
+		Scan(&m.Name, &m.ID, &m.Role, &m.Model, &m.Cwd, &m.Title, &createdAt, &updatedAt, &m.PromptTokens, &m.PromptEstimate, &m.Mode, &m.State, &nextWake, &starredAt, &trustAll, &compactAfter, &acceptsMail)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, name)
 	}
@@ -375,6 +377,7 @@ func (s *sqliteStore) Get(name string) (*Session, error) {
 	m.Starred = starredAt > 0
 	m.TrustAll = trustAll != 0
 	m.CompactAfter = compactAfterPtr(compactAfter)
+	m.AcceptsMail = acceptsMail != 0
 
 	rows, err := s.db.Query(`SELECT seq, role, kind, content, at, essential, event_id FROM turns WHERE name = ? ORDER BY seq`, name)
 	if err != nil {
@@ -450,7 +453,7 @@ func (s *sqliteStore) List() ([]Meta, error) {
 	rows, err := s.db.Query(`
 SELECT s.name, s.id, s.role, s.model, s.cwd, s.title, s.created_at, s.updated_at,
        (SELECT COUNT(1) FROM turns t WHERE t.name = s.name),
-       s.mode, s.state, s.next_wake, s.starred_at, s.trust_all, s.compact_after
+       s.mode, s.state, s.next_wake, s.starred_at, s.trust_all, s.compact_after, s.accepts_mail
 FROM sessions s ORDER BY s.starred_at DESC, s.updated_at DESC, s.name`)
 	if err != nil {
 		return nil, err
@@ -468,8 +471,9 @@ FROM sessions s ORDER BY s.starred_at DESC, s.updated_at DESC, s.name`)
 			starredAt    int64
 			trustAll     int
 			compactAfter sql.NullInt64
+			acceptsMail  int
 		)
-		if err := rows.Scan(&m.Name, &m.ID, &m.Role, &m.Model, &m.Cwd, &m.Title, &createdAt, &updatedAt, &turns, &m.Mode, &m.State, &nextWake, &starredAt, &trustAll, &compactAfter); err != nil {
+		if err := rows.Scan(&m.Name, &m.ID, &m.Role, &m.Model, &m.Cwd, &m.Title, &createdAt, &updatedAt, &turns, &m.Mode, &m.State, &nextWake, &starredAt, &trustAll, &compactAfter, &acceptsMail); err != nil {
 			return nil, err
 		}
 		m.CreatedAt, m.UpdatedAt, m.Turns = time.Unix(createdAt, 0), time.Unix(updatedAt, 0), turns
@@ -477,6 +481,7 @@ FROM sessions s ORDER BY s.starred_at DESC, s.updated_at DESC, s.name`)
 		m.Starred = starredAt > 0
 		m.TrustAll = trustAll != 0
 		m.CompactAfter = compactAfterPtr(compactAfter)
+		m.AcceptsMail = acceptsMail != 0
 		metas = append(metas, m)
 	}
 	return metas, rows.Err()
@@ -561,6 +566,26 @@ func (s *sqliteStore) SetTrustAll(name string, on bool) error {
 		flag = 1
 	}
 	res, err := s.db.Exec(`UPDATE sessions SET trust_all = ? WHERE name = ?`, flag, name)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("%w: %s", ErrNotFound, name)
+	}
+	return nil
+}
+
+// SetAcceptsMail persists whether a session's inbox accepts remote mail from
+// peers. It does not touch updated_at: a setting is not conversation activity.
+func (s *sqliteStore) SetAcceptsMail(name string, on bool) error {
+	if err := validate(name); err != nil {
+		return err
+	}
+	flag := 0
+	if on {
+		flag = 1
+	}
+	res, err := s.db.Exec(`UPDATE sessions SET accepts_mail = ? WHERE name = ?`, flag, name)
 	if err != nil {
 		return err
 	}

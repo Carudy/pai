@@ -59,6 +59,16 @@ type Runtime struct {
 	// Mailer sends a message to another session. nil when the host cannot deliver
 	// session mail (for example a one-shot CLI run with no daemon).
 	Mailer core.Mailer
+	// RemoteMailer sends a message to a session on another host by its
+	// "<session>@<host>" address. nil when no peers are configured.
+	RemoteMailer core.RemoteMailer
+	// RemoteSelf is this session's own remote address ("<session>@<host>") when
+	// a host name is configured; the remote_mail tool signs messages with it so
+	// the sender cannot be forged by the model.
+	RemoteSelf string
+	// RemoteHosts are the reachable remote host names, rendered in the prompt
+	// head so the model knows what <host> values remote_mail accepts.
+	RemoteHosts []string
 	// Tasks is the board a run's work belongs on: its group's, or a solo session's
 	// own. nil when the host offers no scope, which keeps the task tools out of
 	// runs that have nothing to track.

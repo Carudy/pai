@@ -337,6 +337,9 @@ func (m *Manager) queueMail(toName string, ev core.Event) error {
 }
 
 func mailWakeReason(ev core.Event) string {
+	if ev.Kind == "remote_mail" {
+		return "remote mail from " + strings.TrimPrefix(ev.Source, "remote:")
+	}
 	from := strings.TrimPrefix(ev.Source, "session:")
 	if ev.Kind == "broadcast" {
 		return "group broadcast from " + from

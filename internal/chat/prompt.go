@@ -73,6 +73,11 @@ type RolePrompt struct {
 	// the addressing rule. Like standing it is constant for the life of the
 	// worker, so it belongs in the frozen head rather than the per-wake situation.
 	group GroupBrief
+	// remoteSelf and remoteHosts are the cross-host address facts: this session's
+	// own "name@host" and the names of the remote hosts in peers.toml. Only the
+	// names are rendered; never a URL or a token.
+	remoteSelf  string
+	remoteHosts []string
 
 	workingDir string
 	hostInfo   string
@@ -145,6 +150,18 @@ type GroupBrief struct {
 	// is set: a group that does not use descriptions composes the same head as
 	// before, so its prefix stays byte-identical to an older build's.
 	Roles map[string]string
+}
+
+// SetRemote installs the cross-host address facts and recomposes the head: the
+// session's own remote address and the names of the reachable hosts. Only names
+// appear in the prompt; URLs and tokens stay in the host. Sorted, so the bytes
+// are deterministic. Clearing hosts removes the block.
+func (rp *RolePrompt) SetRemote(self string, hosts []string) *RolePrompt {
+	rp.remoteSelf = strings.TrimSpace(self)
+	rp.remoteHosts = append([]string(nil), hosts...)
+	sort.Strings(rp.remoteHosts)
+	rp.head = composeHead(rp, rp.hostInfo)
+	return rp
 }
 
 // SetGroup installs the team context and recomposes the head. Members are
@@ -290,6 +307,23 @@ func composeHead(rp *RolePrompt, hostInfo string) string {
 	// The group block says who the colleagues are and how to reach them. It is
 	// constant for the worker's life, so it stays in the frozen head; nothing
 	// volatile (states, queue depth) may enter it.
+	if len(rp.remoteHosts) > 0 {
+		b.WriteString("\n\n## Remote mail")
+		if rp.remoteSelf != "" {
+			b.WriteString("\nYour address: ")
+			b.WriteString(rp.remoteSelf)
+		}
+		b.WriteString("\nHosts: ")
+		for i, h := range rp.remoteHosts {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(h)
+		}
+		if rp.remoteSelf != "" {
+			b.WriteString("\nUse remote_mail with `to` = \"<session>@<host>\". Your own host name delivers locally.")
+		}
+	}
 	if g := rp.group; g.Name != "" {
 		b.WriteString("\n\n## Group: ")
 		b.WriteString(g.Name)

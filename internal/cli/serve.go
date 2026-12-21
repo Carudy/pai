@@ -91,6 +91,8 @@ type serveFlags struct {
 	// and an unset flag must fall back to config.toml, not to zero.
 	maxActiveSet   bool
 	maxResidentSet bool
+	acceptMail     bool
+	acceptMailSet  bool
 	tokenFile      string
 	publicOrigin   string
 	allowOrigins   repeatedFlag
@@ -111,6 +113,7 @@ func parseServeFlags(args []string) (serveFlags, error) {
 	fs.StringVar(&f.tokenFile, "token-file", "", "token file")
 	fs.StringVar(&f.publicOrigin, "public-origin", "", "canonical browser origin")
 	fs.Var(&f.allowOrigins, "allow-origin", "extra browser origin to accept (repeatable)")
+	fs.BoolVar(&f.acceptMail, "accept-mail", false, "accept remote mail on POST /api/mailbox")
 	fs.BoolVar(&f.activityLog, "activity-log", false, "log activity to stdout")
 	fs.BoolVar(&f.debugLog, "debug-log", false, "log host-side diagnostics to stdout")
 	fs.BoolVar(&f.help, "help", false, "help")
@@ -142,6 +145,8 @@ func parseServeFlags(args []string) (serveFlags, error) {
 			f.maxActiveSet = true
 		case "max-resident":
 			f.maxResidentSet = true
+		case "accept-mail":
+			f.acceptMailSet = true
 		}
 	})
 	if f.maxActiveSet && f.maxActive < 1 {
@@ -230,12 +235,29 @@ func runServe(ctx context.Context, args []string, stdout io.Writer, log *tui.Log
 	defer stop()
 	manager := runner.New(runCtx, &serveBackend{store: store, cwd: cwd}, maxActive)
 	manager.SetMaxResident(maxResident)
+	// The cross-host address book: a peer list turns on remote_mail and names
+	// this host in every session's prompt head. A missing peers.toml is normal and
+	// leaves remote mail off.
+	if peers, err := config.LoadPeers(); err != nil {
+		log.Errorf("serve: peers: %v\n", err)
+		return 1
+	} else {
+		manager.SetPeers(peers)
+	}
 	defer manager.Close()
 	if err := manager.StartServices(); err != nil {
 		log.Errorf("start services: %v\n", err)
 		return 1
 	}
-	handler := web.New(manager, web.Options{Token: token, PublicOrigin: f.publicOrigin, AllowOrigins: f.allowOrigins, ServerCwd: cwd, Identity: hostinfo.Identity()})
+	acceptMail := cfg.Serve.AcceptMail
+	if f.acceptMailSet {
+		acceptMail = f.acceptMail
+	}
+	mailboxToken := cfg.Serve.MailboxToken
+	if mailboxToken == "" {
+		mailboxToken = token
+	}
+	handler := web.New(manager, web.Options{Token: token, PublicOrigin: f.publicOrigin, AllowOrigins: f.allowOrigins, ServerCwd: cwd, Identity: hostinfo.Identity(), AcceptMail: acceptMail, MailboxToken: mailboxToken})
 	// Origin checks alone do not prevent DNS rebinding on unauthenticated loopback.
 	host := listener.Addr().String()
 	server := &http.Server{

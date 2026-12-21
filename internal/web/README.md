@@ -435,6 +435,8 @@ rejected; there is no URL authentication.
   it (a rename carries it over), and reported as `trust_all` in the snapshot. A
   blank/over-length name is 400 and a missing session 404. Enabling it also
   resolves a confirmation already pending.
+- `GET /api/accepts-mail?name=...`: `{ "accepts_mail": bool }`. `POST /api/accepts-mail`: `{ "name": "...", "accepts_mail": bool }`; 200 `{ "ok": true }`. Per-session inbox switch for remote mail; only a persistent (resident) session can open it (a chat session is 400, unknown 404), persisted on the row and carried across rename.
+- `POST /api/mailbox`: `{ "from": "<session>@<host>", "to": "<session>", "text": "...", "trace": "...", "hops": N }`; 200 `{ "ok": true, "delivered": 1 }`. Cross-host inbox, a server-to-server surface: it exists only with `[serve] accept_mail = true` (or `--accept-mail`), else 404, and authenticates with the dedicated `mailbox_token` bearer — the serve token is not accepted, so a peer never holds the full credential. Same limits as local mail (8 KiB, 6 hops, mailbox room, per-pair rate); unknown target 404, closed inbox 403, busy 429. The event is `EventPeer`·`remote_mail`, `Source: remote:<from>`.
 - `POST /api/trust-cmd`: `{ "name": "...", "cmd": "sudo", "on": bool }`; 200
   `{ "ok": true, "trusted_cmds": [...] }`. The same session grant as a
   confirmation's `session` answer, one command name at a time, for the composer's

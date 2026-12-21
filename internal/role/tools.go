@@ -167,6 +167,7 @@ var toolHandlers = map[string]toolHandler{
 	"websearch":   runWebsearch,
 	"papersearch": runPapersearch,
 	"mail":        runMail,
+	"remote_mail": runRemoteMail,
 	"task_add":    runTaskAdd,
 	"task_claim":  runTaskClaim,
 	"task_update": runTaskUpdate,
@@ -466,6 +467,45 @@ func runMail(_ context.Context, _ *config.UserConfig, rt *Runtime, reason string
 		overview = fmt.Sprintf("TO: %s (%d recipients)\n", to, sent)
 	}
 	return fmt.Sprintf("[mail queued]\n%sHOP: %d/%d\nTEXT:\n%s", overview, rt.Hops+1, core.MaxMailHops, text), nil
+}
+
+// remoteMailPayload is the remote_mail tool's object payload: `to` is a full
+// remote address "<session>@<host>".
+type remoteMailPayload struct {
+	To   string `json:"to"`
+	Text string `json:"text"`
+}
+
+// runRemoteMail sends a message to a session on another host. The sender address
+// comes from the host (RemoteSelf), never from the model's payload, so a peer
+// knows who actually wrote the message.
+func runRemoteMail(_ context.Context, _ *config.UserConfig, rt *Runtime, reason string, payload json.RawMessage) (string, error) {
+	var p remoteMailPayload
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return "", fmt.Errorf("remote_mail payload: %w", err)
+	}
+	to, text := strings.TrimSpace(p.To), strings.TrimSpace(p.Text)
+	if to == "" || text == "" {
+		return "", errors.New(`remote_mail needs both "to" and "text"`)
+	}
+
+	rt.Observer.ToolCall(core.ToolCall{Name: "remote_mail", Target: to, Detail: text, Reason: reason})
+	if rt.RemoteMailer == nil {
+		rt.Observer.ToolResult(core.ToolResult{Message: "Remote mail is unavailable here"})
+		return "[tool error]\nTOOL: remote_mail\nERROR: this run has no remote address book; add peers.toml", nil
+	}
+	if rt.RemoteSelf == "" {
+		rt.Observer.ToolResult(core.ToolResult{Message: "Remote mail needs a host name"})
+		return "[tool error]\nTOOL: remote_mail\nERROR: set [host] name in peers.toml so this session has a sender address", nil
+	}
+	sent, err := rt.RemoteMailer.DeliverRemoteMail(rt.RemoteSelf, to, text, core.MailMeta{Trace: rt.Trace, Hops: rt.Hops + 1})
+	if err != nil {
+		rt.Observer.ToolResult(core.ToolResult{Message: "Remote mail failed: " + err.Error()})
+		return fmt.Sprintf("[tool error]\nTOOL: remote_mail\nTO: %s\nERROR: %v", to, err), nil
+	}
+	rt.Observer.ToolResult(core.ToolResult{OK: true, Message: "queued remote mail to " + to})
+	return fmt.Sprintf("[remote mail queued]\nFROM: %s\nTO: %s (%d reply)\nHOP: %d/%d\nTEXT:\n%s",
+		rt.RemoteSelf, to, sent, rt.Hops+1, core.MaxMailHops, text), nil
 }
 
 // runWebsearch searches the web for current information. A search failure is

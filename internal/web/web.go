@@ -45,6 +45,12 @@ type Options struct {
 	// home directory from `pai serve` — and the UI prefills its working-directory
 	// field with it. It is a convenience hint, not a sandbox.
 	ServerCwd string
+	// AcceptMail opens POST /api/mailbox. When false the endpoint does not exist,
+	// so an installation without peers exposes no inbound surface.
+	AcceptMail bool
+	// MailboxToken is the bearer token the mailbox endpoint requires. Empty means
+	// the endpoint is closed even if AcceptMail is set.
+	MailboxToken string
 	// Identity is the server's "user@host", shown in the sidebar so a browser tab
 	// says which machine it is driving. The composition root supplies it (hostinfo
 	// owns host probing); empty hides the line.
@@ -137,6 +143,8 @@ const maxCardBytes = 32 << 10
 type handler struct {
 	manager      *runner.Manager
 	token        string
+	acceptMail   bool
+	mailboxToken string
 	publicOrigin string
 	allowed      []string
 	serverCwd    string
@@ -148,7 +156,7 @@ type handler struct {
 // New returns a self-contained handler. It neither owns nor closes m. Configure
 // listener security and server header/idle timeouts at the composition root.
 func New(m *runner.Manager, options Options) http.Handler {
-	return &handler{manager: m, token: options.Token, publicOrigin: options.PublicOrigin, allowed: append([]string(nil), options.AllowOrigins...), serverCwd: options.ServerCwd, identity: options.Identity, sessions: make(map[[32]byte]time.Time)}
+	return &handler{manager: m, token: options.Token, acceptMail: options.AcceptMail, mailboxToken: options.MailboxToken, publicOrigin: options.PublicOrigin, allowed: append([]string(nil), options.AllowOrigins...), serverCwd: options.ServerCwd, identity: options.Identity, sessions: make(map[[32]byte]time.Time)}
 }
 
 // acceptsGzip reports whether the client advertised gzip. Only static assets are
@@ -221,11 +229,24 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "cross-site request rejected")
 		return
 	}
+	// The mailbox endpoint is a server-to-server surface, not a browser one; when
+	// accept_mail is off it does not exist at all.
+	if r.URL.Path == "/api/mailbox" && !h.acceptMail {
+		fail(w, http.StatusNotFound, "not found")
+		return
+	}
 	// A non-browser client (pai conn) authenticates with a bearer token. It has no
 	// browser Origin, and the same-origin gate exists for the cookie's CSRF surface,
 	// which a bearer credential does not share.
 	bearerAuthorized := h.validBearer(r)
-	if r.Method != http.MethodGet && !bearerAuthorized && !h.sameOrigin(r) {
+	// A peer authenticates to the mailbox with its own dedicated token, so it
+	// never holds the full serve credential. The serve bearer is not accepted
+	// there: a dedicated mailbox token must be used (the CLI passes the serve
+	// token only when the operator left mailbox_token unset).
+	mailboxPath := r.URL.Path == "/api/mailbox"
+	mailboxAuthorized := h.acceptMail && mailboxPath && h.validMailboxBearer(r)
+	credential := mailboxAuthorized || (bearerAuthorized && !mailboxPath)
+	if r.Method != http.MethodGet && !credential && !h.sameOrigin(r) {
 		fail(w, 403, "same-origin request required")
 		return
 	}
@@ -270,11 +291,65 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, 200, map[string]bool{"ok": true})
 		return
 	}
-	if !bearerAuthorized && !h.authenticated(r) {
+	if !credential && !h.authenticated(r) {
 		fail(w, 401, "login required")
 		return
 	}
 	switch r.URL.Path {
+	case "/api/mailbox":
+		if !method(w, r, http.MethodPost) {
+			return
+		}
+		var body struct {
+			From  string `json:"from"`
+			To    string `json:"to"`
+			Text  string `json:"text"`
+			Trace string `json:"trace"`
+			Hops  int    `json:"hops"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		sent, err := h.manager.InboundRemoteMail(body.From, body.To, body.Text, core.MailMeta{Trace: body.Trace, Hops: body.Hops})
+		if err != nil {
+			switch {
+			case errors.Is(err, runner.ErrRemoteNoTarget):
+				fail(w, 404, err.Error())
+			case errors.Is(err, runner.ErrRemoteClosed):
+				fail(w, 403, err.Error())
+			case errors.Is(err, runner.ErrRemoteTooBusy):
+				fail(w, 429, err.Error())
+			default:
+				fail(w, 400, err.Error())
+			}
+			return
+		}
+		respond(w, 200, map[string]any{"ok": true, "delivered": sent})
+	case "/api/accepts-mail":
+		switch r.Method {
+		case http.MethodGet:
+			respond(w, 200, map[string]bool{"accepts_mail": h.manager.AcceptsMail(r.URL.Query().Get("name"))})
+		case http.MethodPost:
+			var body struct {
+				Name        string `json:"name"`
+				AcceptsMail bool   `json:"accepts_mail"`
+			}
+			if !decode(w, r, &body) {
+				return
+			}
+			if strings.TrimSpace(body.Name) == "" || len(body.Name) > 256 {
+				fail(w, 400, "session name must contain 1–256 bytes")
+				return
+			}
+			if err := h.manager.SetAcceptsMail(body.Name, body.AcceptsMail); err != nil {
+				managerError(w, err)
+				return
+			}
+			respond(w, 200, map[string]bool{"ok": true})
+		default:
+			w.Header().Set("Allow", "GET, POST")
+			fail(w, 405, "method not allowed")
+		}
 	case "/api/info":
 		if !method(w, r, http.MethodGet) {
 			return
@@ -282,7 +357,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Bootstrap metadata for the page: where the UI connects, and which build
 		// is answering. The version comes from the binary, so a page served by an
 		// upgraded process shows the new one on the next load.
-		respond(w, 200, map[string]string{"identity": h.identity, "version": core.Version})
+		respond(w, 200, map[string]string{"identity": h.identity, "version": core.Version, "remote_host": h.manager.RemoteHost()})
 	case "/api/models":
 		if !method(w, r, http.MethodGet) {
 			return
@@ -1185,7 +1260,19 @@ func (h *handler) cookieSecure(r *http.Request) bool {
 // credential. A non-browser client (pai conn) uses it instead of the login cookie,
 // so it never has to hold or forge an Origin header.
 func (h *handler) validBearer(r *http.Request) bool {
-	if h.token == "" {
+	return h.validBearerToken(r, h.token)
+}
+
+// validMailboxBearer checks the dedicated mailbox token. A mailbox with no
+// token of its own accepts nothing over the network rather than falling back to
+// the serve token here (the CLI passes the serve token in only when the
+// operator left mailbox_token unset).
+func (h *handler) validMailboxBearer(r *http.Request) bool {
+	return h.validBearerToken(r, h.mailboxToken)
+}
+
+func (h *handler) validBearerToken(r *http.Request, want string) bool {
+	if want == "" {
 		return false
 	}
 	const prefix = "Bearer "
@@ -1197,7 +1284,7 @@ func (h *handler) validBearer(r *http.Request) bool {
 	if got == "" {
 		return false
 	}
-	a, b := sha256.Sum256([]byte(got)), sha256.Sum256([]byte(h.token))
+	a, b := sha256.Sum256([]byte(got)), sha256.Sum256([]byte(want))
 	return subtle.ConstantTimeCompare(a[:], b[:]) == 1
 }
 

@@ -46,6 +46,7 @@ $('composer').onsubmit = e => { e.preventDefault(); action('send'); };
 $('steer').onclick = () => action('steer'); $('cancel').onclick = () => action('cancel');
 $('apply-plan').onclick = () => action('send', AUTO_REPLY);
 $('trust-all').onchange = () => setTrustAll($('trust-all').checked);
+$('accepts-mail').onchange = () => setAcceptsMail($('accepts-mail').checked);
 $('trust-sudo').onchange = () => setCommandTrust('sudo', $('trust-sudo').checked);
 $('more-sessions').onclick = () => sessions().catch(error);
 $('tab-sessions').onclick = () => applySidebarTab('sessions');

@@ -39,6 +39,9 @@ type Meta struct {
 	// which survives a serve restart.
 	Starred  bool `json:"starred,omitempty"`
 	TrustAll bool `json:"trust_all,omitempty"`
+	// AcceptsMail says this session accepts remote mail on /api/mailbox. Only a
+	// resident session can receive it.
+	AcceptsMail bool `json:"accepts_mail,omitempty"`
 	// CompactAfter is the session's own compaction threshold when set: 0 means
 	// never compact automatically, positive is the estimated-token trigger. Nil
 	// means no override, so the configured default applies.
@@ -450,6 +453,12 @@ type TrustAllBackend interface {
 	SetTrustAll(name string, on bool) error
 }
 
+// AcceptsMailBackend is optional; persisting the remote-mail inbox toggle lets
+// it survive a serve restart like TrustAll.
+type AcceptsMailBackend interface {
+	SetAcceptsMail(name string, on bool) error
+}
+
 // CompactAfterBackend is optional; persisting a session's compaction threshold
 // across a serve restart must not require a backend that cannot store it. The
 // value carried on Meta tells StartServices what to reload.
@@ -548,6 +557,9 @@ type Snapshot struct {
 	// without a prompt. It is a per-session, in-memory toggle the user sets
 	// explicitly; it is never persisted to config.
 	TrustAll bool `json:"trust_all,omitempty"`
+	// AcceptsMail reports whether this session's inbox accepts remote mail from
+	// peers. Only a resident session can receive it.
+	AcceptsMail bool `json:"accepts_mail,omitempty"`
 }
 
 func cloneSnapshot(s Snapshot) Snapshot {

@@ -302,8 +302,11 @@ async function info() {
   // the new one without the page having to guess or cache it. Both facts share one
   // line: the sidebar's height is conversation height.
   const version = typeof data.version === 'string' ? data.version.trim() : '';
+  // The host name from peers.toml is what a remote peer addresses; it is shown
+  // so the operator can tell a colleague what this installation's address is.
+  const host = typeof data.remote_host === 'string' ? data.remote_host.trim() : '';
   const label = $('identity');
-  label.textContent = [identity, version].filter(Boolean).join(' · ');
+  label.textContent = [identity, version, host ? '@' + host : ''].filter(Boolean).join(' · ');
   label.hidden = !identity && !version;
 }
 function query(endpoint, offset, limit = 100) { return endpoint + '?name=' + encodeURIComponent(selected) + '&offset=' + offset + '&limit=' + limit; }

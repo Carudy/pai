@@ -59,6 +59,8 @@ var configKeys = map[string]configKey{
 	"conn.token":                     {section: "conn", key: "token", kind: "string", secret: true},
 	"serve.max_active_sessions":      {section: "serve", key: "max_active_sessions", kind: "int"},
 	"serve.max_resident":             {section: "serve", key: "max_resident", kind: "int"},
+	"serve.accept_mail":              {section: "serve", key: "accept_mail", kind: "bool"},
+	"serve.mailbox_token":            {section: "serve", key: "mailbox_token", kind: "string", secret: true},
 	"context.exec_limit":             {section: "context", key: "exec_limit", kind: "int"},
 	"context.search_limit":           {section: "context", key: "search_limit", kind: "int"},
 	"context.paper_limit":            {section: "context", key: "paper_limit", kind: "int"},
@@ -412,6 +414,13 @@ func configValue(cfg *config.UserConfig, name string, reveal bool) string {
 		return strconv.Itoa(cfg.Serve.MaxActiveSessions)
 	case "serve.max_resident":
 		return strconv.Itoa(cfg.Serve.MaxResident)
+	case "serve.accept_mail":
+		return strconv.FormatBool(cfg.Serve.AcceptMail)
+	case "serve.mailbox_token":
+		if reveal {
+			return cfg.Serve.MailboxToken
+		}
+		return config.SecretHint(cfg.Serve.MailboxToken)
 	case "conn.origin":
 		return cfg.Conn.Origin
 	case "conn.token":

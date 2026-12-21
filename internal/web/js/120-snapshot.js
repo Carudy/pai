@@ -70,6 +70,7 @@ function snapshot(s) {
   modelBlocked = ['busy','starting'].includes(s.state) || s.phase === 'starting' || s.queued > 0 || !!s.pending;
   sessionBusy = ['busy','starting'].includes(s.state);
   if (!trustAllApplying) $('trust-all').checked = !!s.trust_all;
+  if (!acceptsMailApplying && $('accepts-mail')) $('accepts-mail').checked = !!s.accepts_mail;
   if (!commandTrustApplying) $('trust-sudo').checked = (s.trusted_cmds || []).includes('sudo');
   liveModel = typeof s.model === 'string' ? s.model.trim() : '';
   if (!modelDirty) $('session-model').value = liveModel || savedModel || defaultModel;
