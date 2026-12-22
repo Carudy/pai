@@ -96,6 +96,7 @@ Each command has a short alias, and every command has its own `--help`:
 | `pai group` | `groups` | Manage groups of service sessions |
 | `pai serve` | — | Serve the browser UI and HTTP API (see [Browser / server mode](#-browser--server-mode)) |
 | `pai conn` | — | Attach a terminal to a running `pai serve` session |
+| `pai docs` | `doc` | Read the user-facing docs (list, show, path, sync) |
 | `pai upgrade` | — | Replace the installed binary with a newer release |
 | `pai help [cmd]` | — | Show help |
 
@@ -494,7 +495,7 @@ HTTP calls) and one user-layer tool, each with the payload to try.
 ## 📖 Roles
 
 A role is data: an intro (its system prompt) plus the set of tools it may use.
-There is a single agent loop — roles differ only by prompt and tool set. Six
+There is a single agent loop — roles differ only by prompt and tool set. Seven
 roles ship built in, each a file under `internal/prompts/roles/`:
 
 | Role | Purpose |
@@ -505,6 +506,7 @@ roles ship built in, each a file under `internal/prompts/roles/`:
 | `diagram` | Diagrams and charts for papers, proposals, and engineering documents |
 | `doc` | Word, PDF, and office documents — editing, page numbers, fonts |
 | `proposal` | 科研本子（NSFC 等）的撰写、润色与修改 |
+| `pai-guide` | Explains how PAI works and helps configure it; reads `pai docs` and runs `pai` commands |
 
 A user role at `~/.config/pai/roles/<name>.toml` adds or overrides a role without a
 rebuild. See [`internal/role/README.md`](internal/role/README.md) for the full role
@@ -1238,6 +1240,9 @@ and stream events over SSE. See [`internal/web/README.md`](internal/web/README.m
 for the full endpoint and security contract.
 
 ## 📚 Documentation map
+
+- [`internal/docs/`](internal/docs/) — user-facing guides, shipped in the binary
+  and readable with `pai docs <name>` (materialized to `~/.local/share/pai/docs`).
 
 - [`internal/role/README.md`](internal/role/README.md) — the agent loop, its
   runtime state, the built-in role catalogue, and precise file operations.

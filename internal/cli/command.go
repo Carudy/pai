@@ -93,6 +93,14 @@ func commands() []command {
 			run:     runGroupCmd,
 		},
 		{
+			name:    "docs",
+			aliases: []string{"doc"},
+			summary: "Read the user-facing PAI docs (list, show, path, sync)",
+			usage:   "pai docs [list|show <name>|path [name]|sync [--force]]",
+			help:    docsHelp,
+			run:     runDocs,
+		},
+		{
 			name:    "upgrade",
 			summary: "Replace the installed binary with a newer GitHub release",
 			usage:   "pai upgrade [--check | --version <tag> | --force]",

@@ -1,0 +1,35 @@
+# User-facing docs shipped inside the binary. `pai docs` materializes them into
+# <data dir>/docs (default ~/.local/share/pai/docs) so `read` can open them and
+# a user can annotate them; `pai docs sync` refreshes from the matching release.
+# version must equal internal/core Version.
+version = "v0.9.12"
+
+[[doc]]
+name = "concepts"
+title = "How PAI works"
+file = "concepts.md"
+summary = "one agent loop, roles, tools, head and tail, chat vs persistent sessions"
+
+[[doc]]
+name = "config"
+title = "Configuration"
+file = "config.md"
+summary = "config.toml, role-extra.toml, peers.toml; providers, proxy, trust"
+
+[[doc]]
+name = "context"
+title = "Context and compaction"
+file = "context.md"
+summary = "how history is bounded, summarized and kept"
+
+[[doc]]
+name = "roles-tools"
+title = "Roles, tools and custom additions"
+file = "roles-tools.md"
+summary = "choosing and adding roles, custom tools, role-extra"
+
+[[doc]]
+name = "group-mail"
+title = "Services, groups, mail and the task board"
+file = "group-mail.md"
+summary = "persistent sessions, schedules, watchers, group collaboration, remote mail"

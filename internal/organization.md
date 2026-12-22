@@ -75,6 +75,7 @@ edges are listed under [Dependency rules](#dependency-rules).
 |---|---|---|
 | `core` | The ports the loop needs from its host, plus shared value types. No internal deps. | `Observer`, `Prompter`, `CommandConfirmer`, `PathConfirmer`, `ToolConfirmer`, `Recorder`, `Sessions`, `Steerer`, `Event`, `EventClass`, `Wake`, `WakeResult`, `Inbox`, `ModeChat`, `ModeService`, `Turn`, `ToolCall`, `ToolResult`, `Usage`, `TrustChoice`, `ErrAborted` |
 | `paths` | XDG-aware directories. Leaf. | `ConfigDir`, `DataDir`, `Home` |
+| `docs` | The **user-facing guides** shipped in the binary (`index.toml`, `*.md`), embedded, materialized to `<data dir>/docs` so `read` can open them, and refreshed from the release tag by `pai docs sync`. Keeps a user-edited page unless forced. | `Entries`, `Read`, `Dir`, `Ensure`, `Sync`, `RawBase` |
 | `provider` | LLM transport: OpenAI-compatible chat-completions and Responses protocols, streaming, provider registry. Leaf, stdlib only. | `Provider`, `CreateClient`, `ProviderConfig`, `Message`, `CompletionParams`, `ChatCompletion`, `ReasoningEffort` |
 | `hostinfo` | The host facts embedded in the system prompt (OS, platform, shell, user, date, workspace). Leaf, so composition never shells out. | `Describe` |
 | `prompts` | Role/tool **definitions as data** (`roles/*.toml`, `tools/*.toml`), embedded, plus user roles and custom tools from the config directory and from a trusted workspace's `.pai/tools/`. Resolves the effective capability set with layer/source/hash and validates custom payloads. The only package that knows the definition file format. | `RoleNames`, `ToolNames`, `ReadRole`, `ReadTool`, `LoadRole`, `LoadTool`, `ResolveTools`, `ResolveToolIn`, `ProjectToolNames`, `ResolvedTool`, `EffectiveSet`, `UserToolsDir`, `Role`, `Tool` |
@@ -99,7 +100,7 @@ edges are listed under [Dependency rules](#dependency-rules).
 
   ```
   cmd/pai -> cli
-  cli     -> chat config conn core hostinfo paths prompts provider role runner session tui web
+  cli     -> chat config conn core docs hostinfo paths prompts provider role runner session tui web
   conn    -> chat core runner
   web     -> config core provider runner
   runner  -> config core provider role watcher
@@ -110,6 +111,7 @@ edges are listed under [Dependency rules](#dependency-rules).
   tui     -> core tool
   tool    -> paths
   config  -> paths provider
+  docs    -> core paths
   prompts -> paths
   core, paths, provider, hostinfo -> (nothing internal)
   ```
