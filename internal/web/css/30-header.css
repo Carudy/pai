@@ -222,6 +222,24 @@
     align-items: end;
 }
 
+/* The switch inside the settings card: the composer's .switch rule is scoped to
+   #composer, so without this the hidden checkbox, the track and the text stack
+   on each other in the card. */
+#config-panel .switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+#config-panel .switch-text {
+    white-space: nowrap;
+}
+
 /* Remote peers: a checkbox list spanning the full card. */
 #remote-peers-form {
     grid-column: 1 / -1;
