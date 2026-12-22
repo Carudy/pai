@@ -636,7 +636,13 @@ func ParseResponseWithRetryMeta(
 		} else {
 			p.Observer.Notice(fmt.Sprintf("Response format error, retrying (%d/%d): %v", attempt+1, maxFormatRetries, err))
 		}
-		history = append(history, provider.Message{Role: provider.RoleUser, Content: formatRetryMessage(attempt, err, truncated, meta, rp.actionSet())})
+		feedback := formatRetryMessage(attempt, err, truncated, meta, rp.actionSet())
+		if p.Logger != nil {
+			// The correction is what the model is told next; logging it makes a run
+			// of format failures diagnosable from the host log alone.
+			p.Logger.Debugf("[Format Feedback %d/%d]:\n%s\n", attempt+1, maxFormatRetries, feedback)
+		}
+		history = append(history, provider.Message{Role: provider.RoleUser, Content: feedback})
 
 		retryStart := time.Now()
 		result, err := Chat(ctx, cfg, rp, p, history)
@@ -682,7 +688,26 @@ func formatRetryMessage(attempt int, err error, truncated bool, meta ReplyMeta, 
 	b.WriteString(ToolExample())
 	b.WriteString("\nThe other actions take a string payload: {\"action\":\"done\",\"payload\":\"<string>\",\"reason\":\"<why>\"}. Valid actions here: ")
 	b.WriteString(actions.orChat().Enum())
+	if attempt >= maxFormatRetries-2 {
+		b.WriteString("\n")
+		b.WriteString(finalAttemptExample(err))
+	}
 	return b.String()
+}
+
+// finalAttemptExample is the last correction's worked example: the wrong form
+// beside the right one, plus the framing rules that most often break a reply
+// (prose around or inside the object). Only the final attempt pays for it.
+func finalAttemptExample(err error) string {
+	if errors.Is(err, ErrMissingReason) {
+		return `Wrong: {"action":"done","payload":"ok","reason":""}
+Right: {"action":"done","payload":"ok","reason":"the task is complete"}
+Every action — tool, done, ask, terminate, inform, yield — needs that non-empty "reason".`
+	}
+	return `Wrong: Here is my reply:\n{"action":"done"}\nHope this helps.
+Right: {"action":"done","payload":"Finished the task.","reason":"the work is complete"}
+A tool call looks like: {"action":"tool","toolname":"execute","payload":"ls -la","reason":"list the working directory"}
+Output only the single JSON object: no text before or after it, no code fences, and no sentence inside it after the last field.`
 }
 
 // isJSONSyntax reports whether err is the decoder rejecting the text itself,

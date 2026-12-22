@@ -46,6 +46,11 @@ func TestRetryFeedbackNamesMissingReason(t *testing.T) {
 	if strings.Contains(msg, "not valid JSON") {
 		t.Errorf("a valid object with an empty reason was called invalid JSON:\n%s", msg)
 	}
+	// The missing-reason branch has its own wrong/right example on the last attempt.
+	lastMissing := formatRetryMessage(maxFormatRetries-2, ErrMissingReason, false, ReplyMeta{}, ChatActions())
+	if !strings.Contains(lastMissing, "Wrong: {\"action\":\"done\"") || !strings.Contains(lastMissing, "Right: {") {
+		t.Errorf("missing-reason final correction lacks worked examples:\n%s", lastMissing)
+	}
 }
 
 // When the model never produces a reason, a reply that is otherwise valid is kept
@@ -95,6 +100,13 @@ func TestRetryFeedbackEscalatesOnFinalAttempt(t *testing.T) {
 	}
 	if !strings.Contains(last, "not valid JSON") {
 		t.Errorf("syntax failure not named:\n%s", last)
+	}
+	// The last correction adds a worked wrong/right example; the first does not.
+	if !strings.Contains(last, "Wrong:") || !strings.Contains(last, "Right:") {
+		t.Errorf("last correction lacks a worked example:\n%s", last)
+	}
+	if strings.Contains(first, "Wrong:") {
+		t.Errorf("early correction should stay short:\n%s", first)
 	}
 }
 

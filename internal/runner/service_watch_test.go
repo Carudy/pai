@@ -675,6 +675,18 @@ func TestWorkerForwardsFormatDiagnostics(t *testing.T) {
 		t.Fatal("repair diagnostic was not forwarded")
 	}
 
+	// The correction handed to the model after a format failure is logged too,
+	// so the host log shows what it was told to fix.
+	w.Debugf("[Format Feedback 1/3]:\n[system] Retry 2/3.\nExample: {\"action\":\"done\"}")
+	select {
+	case d := <-diags:
+		if d.Outcome != "format feedback" || !strings.Contains(d.Detail, "Retry 2/3") {
+			t.Fatalf("feedback diagnostic = %+v", d)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("format feedback diagnostic was not forwarded")
+	}
+
 	w.Debugf("[AI Output]:\nsecret model text")
 	select {
 	case d := <-diags:

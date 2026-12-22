@@ -530,14 +530,19 @@ func (w *worker) Separator()      { w.emit("separator", nil) }
 // byte count, and token counts needed to tell a limit from a dropped stream.
 func (w *worker) Debugf(f string, a ...any) {
 	msg := fmt.Sprintf(f, a...)
-	if !strings.HasPrefix(msg, "[Format Error") && !strings.HasPrefix(msg, "[Format Retry") && !strings.HasPrefix(msg, "[Format Repair") {
+	if !strings.HasPrefix(msg, "[Format Error") && !strings.HasPrefix(msg, "[Format Retry") &&
+		!strings.HasPrefix(msg, "[Format Repair") && !strings.HasPrefix(msg, "[Format Feedback") {
 		return
 	}
 	outcome := "format error"
-	if strings.HasPrefix(msg, "[Format Repair") {
+	switch {
+	case strings.HasPrefix(msg, "[Format Repair"):
 		// A repair kept the answer, so this is a note about the model's habits,
 		// not a failure the operator has to fix.
 		outcome = "format repaired"
+	case strings.HasPrefix(msg, "[Format Feedback"):
+		// The guidance the model was handed to correct its reply.
+		outcome = "format feedback"
 	}
 	msg = strings.Join(strings.Fields(msg), " ")
 	w.m.diag(Diagnostic{Session: w.name, Kind: "model", Outcome: outcome,
