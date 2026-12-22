@@ -42,11 +42,25 @@ A session can reach a session on another host by its address
 
 1. On each host, `peers.toml` in `~/.config/pai/` names this host and the
    remote hosts (their base URL and a token). `pai serve` reads it at startup,
-   so restart it after editing.
-2. On the receiving host, `pai serve` must be started with remote mail enabled
-   (`[serve] accept_mail = true` or `--accept-mail`), with a dedicated
-   `mailbox_token`, and the receiving session must be a persistent session with
-   its inbox switched on.
+   so restart it after editing. Its `[host]` block also says whether this host
+   accepts remote mail and the token a peer must present:
+
+   ```toml
+   [host]
+   name = "mac"
+   accept_mail = true
+   mailbox_token = "<this host's token>"
+
+   [peers.h100]
+   url = "http://h100:42350"
+   token = "<h100's mailbox_token>"
+   ```
+
+   `mailbox_token` can also come from `PAI_MAILBOX_TOKEN`. The older `[serve]
+   accept_mail` / `mailbox_token` keys in `config.toml` still work as a
+   fallback, and `pai serve --accept-mail` overrides for one run.
+2. The receiving session must be a persistent session with its inbox switched
+   on.
 
 A session chooses which peers it may send to; an empty choice turns remote mail
 off for that session. The sender's address is filled in by the host — a model

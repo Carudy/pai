@@ -23,6 +23,8 @@ func TestLoadPeers(t *testing.T) {
 	content := `
 [host]
 name = "home"
+accept_mail = true
+mailbox_token = "mail-tok"
 
 [peers.vps]
 url = "http://vps.example:9384/"
@@ -42,6 +44,19 @@ url = "http://box.internal:9384"
 	}
 	if p.Host != "home" {
 		t.Errorf("host = %q, want home", p.Host)
+	}
+	if !p.AcceptMailSet || !p.AcceptMail || p.MailboxToken != "mail-tok" {
+		t.Errorf("inbox = (%v set=%v %q), want true/set/mail-tok", p.AcceptMail, p.AcceptMailSet, p.MailboxToken)
+	}
+	// An absent accept_mail is not "set to false": it lets the legacy [serve]
+	// key (or the default) apply. And a missing mailbox_token reads the env.
+	if err := os.WriteFile(path, []byte("[host]\nname = \"home\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PAI_MAILBOX_TOKEN", "env-tok")
+	q, err := LoadPeers()
+	if err != nil || q.AcceptMailSet || q.AcceptMail || q.MailboxToken != "env-tok" {
+		t.Errorf("absent inbox: (%+v, %v), want unset and env token", q, err)
 	}
 	if got := p.Peers["vps"]; got.URL != "http://vps.example:9384" || got.Token != "tok-vps" {
 		t.Errorf("vps = %+v, want trailing slash trimmed and token kept", got)

@@ -238,22 +238,30 @@ func runServe(ctx context.Context, args []string, stdout io.Writer, log *tui.Log
 	// The cross-host address book: a peer list turns on remote_mail and names
 	// this host in every session's prompt head. A missing peers.toml is normal and
 	// leaves remote mail off.
-	if peers, err := config.LoadPeers(); err != nil {
+	peers, err := config.LoadPeers()
+	if err != nil {
 		log.Errorf("serve: peers: %v\n", err)
 		return 1
-	} else {
-		manager.SetPeers(peers)
 	}
+	manager.SetPeers(peers)
 	defer manager.Close()
 	if err := manager.StartServices(); err != nil {
 		log.Errorf("start services: %v\n", err)
 		return 1
 	}
+	// The inbox identity lives with the address book (peers.toml [host]); the
+	// legacy [serve] keys still work as a fallback, and --accept-mail overrides.
 	acceptMail := cfg.Serve.AcceptMail
+	if peers.AcceptMailSet {
+		acceptMail = peers.AcceptMail
+	}
 	if f.acceptMailSet {
 		acceptMail = f.acceptMail
 	}
 	mailboxToken := cfg.Serve.MailboxToken
+	if peers.MailboxToken != "" {
+		mailboxToken = peers.MailboxToken
+	}
 	if mailboxToken == "" {
 		mailboxToken = token
 	}

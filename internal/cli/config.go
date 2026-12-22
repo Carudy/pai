@@ -415,12 +415,19 @@ func configValue(cfg *config.UserConfig, name string, reveal bool) string {
 	case "serve.max_resident":
 		return strconv.Itoa(cfg.Serve.MaxResident)
 	case "serve.accept_mail":
+		if p, err := config.LoadPeers(); err == nil && p.AcceptMailSet {
+			return strconv.FormatBool(p.AcceptMail)
+		}
 		return strconv.FormatBool(cfg.Serve.AcceptMail)
 	case "serve.mailbox_token":
-		if reveal {
-			return cfg.Serve.MailboxToken
+		tok := cfg.Serve.MailboxToken
+		if p, err := config.LoadPeers(); err == nil && p.MailboxToken != "" {
+			tok = p.MailboxToken
 		}
-		return config.SecretHint(cfg.Serve.MailboxToken)
+		if reveal {
+			return tok
+		}
+		return config.SecretHint(tok)
 	case "conn.origin":
 		return cfg.Conn.Origin
 	case "conn.token":

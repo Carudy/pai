@@ -209,11 +209,9 @@ elide_keep_read_turns = 25
 # Prepared service runtimes, evicted least-recently-used. 0 means unbounded; a
 # host running several groups raises this rather than the chat limit.
 # max_resident = 32
-# Accept remote mail from peers on POST /api/mailbox. Off by default; a session
-# must also enable "Accept remote mail" to receive anything.
+# Remote mail is configured in peers.toml ([host] accept_mail / mailbox_token).
+# These two legacy keys still work as a fallback; peers.toml wins when set.
 # accept_mail = false
-# Dedicated bearer token for the mailbox endpoint. When unset the serve token is
-# accepted; set this so a peer never holds the full serve credential.
 # mailbox_token = ""
 `
 

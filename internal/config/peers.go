@@ -19,6 +19,14 @@ type Peers struct {
 	// Host is this installation's name; a session's remote address is
 	// "<session>@<host>".
 	Host string
+	// AcceptMail opens POST /api/mailbox on this host. AcceptMailSet reports
+	// whether the file said so at all, so a value here overrides the legacy
+	// [serve] key while an absent one falls back to it.
+	AcceptMail    bool
+	AcceptMailSet bool
+	// MailboxToken is the bearer token a peer must present to POST /api/mailbox
+	// here. Empty falls back to the legacy [serve] key, then the serve token.
+	MailboxToken string
 	// Peers maps a remote host name to its base URL and inbox token.
 	Peers map[string]Peer
 }
@@ -55,7 +63,9 @@ func PeersPath() string {
 
 type peersFile struct {
 	Host struct {
-		Name string `toml:"name"`
+		Name         string `toml:"name"`
+		AcceptMail   *bool  `toml:"accept_mail"`
+		MailboxToken string `toml:"mailbox_token"`
 	} `toml:"host"`
 	Peers map[string]struct {
 		URL   string `toml:"url"`
@@ -100,6 +110,14 @@ func LoadPeers() (*Peers, error) {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	out.Host = strings.TrimSpace(raw.Host.Name)
+	if raw.Host.AcceptMail != nil {
+		out.AcceptMail = *raw.Host.AcceptMail
+		out.AcceptMailSet = true
+	}
+	out.MailboxToken = strings.TrimSpace(raw.Host.MailboxToken)
+	if out.MailboxToken == "" {
+		out.MailboxToken = strings.TrimSpace(os.Getenv("PAI_MAILBOX_TOKEN"))
+	}
 	for name, p := range raw.Peers {
 		name = strings.TrimSpace(name)
 		if name == "" {
