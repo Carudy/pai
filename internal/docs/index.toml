@@ -29,6 +29,12 @@ file = "roles-tools.md"
 summary = "choosing and adding roles, custom tools, role-extra"
 
 [[doc]]
+name = "debug"
+title = "Debugging and logs"
+file = "debug.md"
+summary = "where to look when something goes wrong: logs, diagnostics, queue, config"
+
+[[doc]]
 name = "group-mail"
 title = "Services, groups, mail and the task board"
 file = "group-mail.md"

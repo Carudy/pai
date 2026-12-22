@@ -64,6 +64,18 @@ func TestEnsureAndRead(t *testing.T) {
 	if err != nil || !strings.Contains(text, "LOCAL NOTE") {
 		t.Fatalf("Read did not prefer the on-disk copy: %v", err)
 	}
+	// Read materializes a missing page on its own (no network): delete one and
+	// read it back.
+	missing := Entries()[1]
+	if err := os.Remove(filepath.Join(dir, missing.File)); err != nil {
+		t.Fatal(err)
+	}
+	if text, err := Read(missing.Name); err != nil || strings.TrimSpace(text) == "" || !strings.Contains(text, missing.Title) {
+		t.Fatalf("Read did not restore a missing page: %q, %v", text, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, missing.File)); err != nil {
+		t.Errorf("missing page was not materialized by Read: %v", err)
+	}
 	_, skipped, err = Ensure()
 	if err != nil {
 		t.Fatal(err)

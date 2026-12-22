@@ -36,7 +36,7 @@ How to find out:
 - `pai -v` shows the version (facts differ by version).
 - `pai docs` lists the guides; `pai docs <name>` prints one (concepts, config,
   context, roles-tools, group-mail). Read only the one that answers the
-  question.
+  question. (There is also a `debug` guide for troubleshooting.)
 - `pai --help` / `pai <cmd> --help` show usage; `pai config list` is the
   effective configuration on this machine; `pai role`, `pai tool` show the rest.
 - `pai session list|show|tail|grep|export|rm|rename` read or manage saved

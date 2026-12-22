@@ -20,7 +20,7 @@ func TestPaiGuideRoleReferencesExistingDocsAndTools(t *testing.T) {
 	for _, e := range docs.Entries() {
 		names[e.Name] = true
 	}
-	for _, want := range []string{"concepts", "config", "context", "roles-tools", "group-mail"} {
+	for _, want := range []string{"concepts", "config", "context", "roles-tools", "group-mail", "debug"} {
 		if !names[want] {
 			t.Errorf("pai-guide names doc %q, which the index lacks", want)
 		}

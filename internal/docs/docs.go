@@ -197,6 +197,10 @@ func Ensure() (written, skipped []string, err error) {
 // (which may be annotated); otherwise the embedded one. The name must be an
 // index entry.
 func Read(name string) (string, error) {
+	// Materialize first so a missing file is written and a stale one (from an
+	// older binary) is refreshed before it is read; a user-edited page is kept.
+	// This makes `pai docs <name>` self-healing without any network call.
+	_, _, _ = Ensure()
 	idx := Builtin()
 	for _, e := range idx.Docs {
 		if e.Name != name {
