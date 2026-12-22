@@ -6,7 +6,10 @@ omitted; `pai config list` prints every effective value, and that is the truth
 for your machine.
 
 Use `pai config get <key>`, `pai config set <key> <value>`, `pai config unset
-<key>`, and `pai config list`. Edits keep your comments in the file.
+<key>`, and `pai config list`. Edits keep your comments in the file. `pai
+config init` creates or merges a starter file; `pai config reset -y` replaces
+`config.toml` with the starter template, keeping your API keys and trusted
+lists.
 
 ## Sections
 
@@ -39,5 +42,9 @@ secrets; add `--reveal` to print one.
 ## Trust
 
 Some actions normally ask for confirmation (running an unlisted command,
-editing a file outside trusted paths). You can pre-approve a command, a path, or
-turn on trust-all for a run. `pai config list` shows the current trusted sets.
+editing a file outside trusted paths). The trust lists live under `[tool]`:
+`trusted_cmds` (by command name), `trusted_paths` (file tool paths),
+`trusted_projects` (workspaces whose project tools may load). For debugging,
+`pai --trust-all` skips every confirmation for that run; the web UI and a
+session have a Trust all switch of their own. `pai config list` shows the
+current trusted sets.

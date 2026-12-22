@@ -47,8 +47,13 @@ membership) and a persistent one stopped; the transcript is kept.
 
 - `~/.config/pai/` — your configuration: `config.toml`, `role-extra.toml`,
   `peers.toml`, custom `roles/` and `tools/`, the serve `token`.
-- `~/.local/share/pai/` — PAI's data: the session store (`sessions.db`), and
-  the materialized docs in `docs/`.
+- `~/.local/share/pai/` — PAI's data: the session store (`sessions.db`), the
+  materialized docs in `docs/`, and archived compacted histories.
+
+The data directory is owned exclusively by one process at a time (`flock` on
+`sessions.lock`, released on exit). While `pai serve` is running, another PAI
+process cannot open the same store; the lock file is not stale state and must
+not be deleted while a store is open.
 
 `pai config path` prints the config directory; `pai docs path` prints the docs
-folder.
+folder; `pai session list` shows saved sessions.

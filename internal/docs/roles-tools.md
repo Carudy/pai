@@ -27,6 +27,10 @@ and the command/endpoint. `pai tool list`, `pai tool show <name>`, and
 `pai tool check <name>` inspect and validate one. A custom tool cannot shadow a
 built-in name.
 
+A project can carry its own tools in `.pai/tools/` inside the workspace; they
+load only when that workspace is listed in `trusted_projects`, and their names
+are scoped to it.
+
 ## role-extra.toml
 
 `~/.config/pai/role-extra.toml` appends to a role without copying it: a
