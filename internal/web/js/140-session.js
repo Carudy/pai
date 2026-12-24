@@ -263,4 +263,7 @@ function clearWorkspace() {
   paintEmpty();
   updateJumpButtons();
   controls();
+  // The session stream is closed with the session, but host diagnostics do not
+  // belong to a session: keep the page's one connection alive on its own.
+  connectDiagnostics();
 }

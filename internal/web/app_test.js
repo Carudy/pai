@@ -74,7 +74,7 @@ function browser(options = {}) {
     const intervals = new Map(), timeouts = new Map(), connections = [];
     elements.get('run-progress').append(new Element('span'), elements.get('run-elapsed'));
     class MockEventSource {
-      constructor() { connections.push(this); }
+      constructor(url) { this.url = url; connections.push(this); }
       close() { this.closed = true; }
     }
     const storage = new Map();
@@ -171,9 +171,9 @@ oldConnection.onerror();
 assert.equal(progress.timers(), 0, 'connection loss stops interval');
 progress.tick(10000);
 progress.run('connect()');
-oldConnection.onmessage({data:JSON.stringify({type:'snapshot',snapshot:{state:'busy',queued:0}})});
+oldConnection.onmessage({data:JSON.stringify({kind:'event',event:{type:'snapshot',snapshot:{state:'busy',queued:0}}})});
 assert.equal(progress.timers(), 0, 'obsolete connection cannot restart clock');
-progress.connections[1].onmessage({data:JSON.stringify({type:'snapshot',snapshot:{state:'busy',queued:0}})});
+progress.connections[1].onmessage({data:JSON.stringify({kind:'event',event:{type:'snapshot',snapshot:{state:'busy',queued:0}}})});
 assert.match(progress.get('run-elapsed').textContent, /0s \(this browser\)/, 'reconnect starts a fresh browser clock');
 for (const cleanup of ['disconnect()', 'loginNeeded()']) {
   progress.run("snapshot({state:'busy',queued:0}); " + cleanup);
@@ -1486,7 +1486,7 @@ async function verifyContext() {
 
 // Logs is the CLI's audit stream, not the model's output: one timestamped line
 // per host fact, rendered from the same structured Diagnostic.
-function verifyDiagnostics() {
+async function verifyDiagnostics() {
   const p = browser();
   const at = '2026-10-27T12:00:00Z', next = '2026-10-27T12:00:30Z';
   const line = d => p.run('diagnosticLine(' + JSON.stringify(d) + ')');
@@ -1506,11 +1506,14 @@ function verifyDiagnostics() {
   assert.equal(p.get('diagnostics-empty').hidden, false);
   p.run('connectDiagnostics(); connectDiagnostics()');
   assert.equal(p.connections.length, 1, 'diagnostics opens one stream');
+  assert.equal(p.connections[0].url, '/api/stream', 'the diagnostics ride the page\'s one stream');
   p.connections[0].onopen();
   assert.match(p.get('diagnostics-empty').textContent, /Connected/, 'the empty pane reports a live stream');
   p.connections[0].onerror();
   assert.match(p.get('diagnostics-empty').textContent, /retrying/, 'a lost stream says so while it reconnects');
-  p.connections[0].onmessage({data: JSON.stringify({time: at, session: 'demo', kind: 'activation', outcome: 'start', detail: 'timer: 2 event(s)'})});
+  await p.flush();
+  assert.equal(p.connections.length, 2, 'the lost stream is replaced after the backoff');
+  p.connections[1].onmessage({data: JSON.stringify({kind: 'diagnostic', diagnostic: {time: at, session: 'demo', kind: 'activation', outcome: 'start', detail: 'timer: 2 event(s)'}})});
   assert.equal(p.get('diagnostics-empty').hidden, true, 'the empty note leaves after the first line');
   assert.match(p.get('diagnostics').children[p.get('diagnostics').children.length - 1].textContent, /activation start: timer: 2 event\(s\)/);
 
@@ -1522,10 +1525,10 @@ function verifyDiagnostics() {
   assert.equal(p.get('diagnostics').children.length, 500, 'older lines are dropped');
 
   p.run('disconnectDiagnostics()');
-  assert.equal(p.connections[0].closed, true, 'signing out closes the stream');
-  assert.equal(p.run('diagnosticsStream'), null);
+  assert.equal(p.connections[1].closed, true, 'signing out closes the stream');
+  assert.equal(p.run('stream'), null);
   p.run('connectDiagnostics()');
-  assert.equal(p.connections.length, 2, 'a later login can open it again');
+  assert.equal(p.connections.length, 3, 'a later login can open it again');
   p.run("applyActivityPane('logs')");
   assert.equal(p.get('log-pane').scrollTop, p.get('log-pane').scrollHeight, 'switching to Logs follows the tail');
 }

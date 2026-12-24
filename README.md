@@ -1183,8 +1183,8 @@ default:
 `pai serve --debug-log` is the operator's audit trail: one timestamped line per
 host-side fact, including probes that did **not** fire and durably queued work.
 It is independent of `--activity-log`, so either or both can be on. The web UI's
-**Logs** tab subscribes to the same diagnostics, so it shows these lines whether
-or not this flag is set.
+**Logs** tab subscribes to the same diagnostics (over the page's one SSE stream,
+`/api/stream`), so it shows these lines whether or not this flag is set.
 
 A turn that passes 25 rounds is reported once as `turn rounds: long (25)`. The
 count is rounds since the instruction arrived, and it is observe-only: the loop is

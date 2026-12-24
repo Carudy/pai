@@ -6,7 +6,7 @@
 // session actions → event wiring.
 'use strict';
 const $ = id => document.getElementById(id);
-let selected = '', generation = 0, stream = null, retry = null, lastEventAt = 0, refreshTimer = null, sessionBusy = false;
+let selected = '', generation = 0, stream = null, streamName = null, retry = null, lastEventAt = 0, refreshTimer = null, sessionBusy = false;
 // The open session's own kind, 'chat' or 'service'. It is a fact about the
 // session, not a browsing choice: one list holds both kinds, so a control that
 // belongs to the session keys off this, never off a sidebar tab.
@@ -39,7 +39,6 @@ const ACTIVITY_PANE_KEY = 'pai.activity-pane';
 // The Logs tab keeps the newest lines; older ones fall out exactly like the
 // bounded live pane, so a long-running page cannot grow without limit.
 const DIAGNOSTIC_LIMIT = 500;
-let diagnosticsStream = null;
 let serviceExpanded = false;
 let serviceHidden = false;
 let serverCwd = '';

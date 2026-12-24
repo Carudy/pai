@@ -1713,6 +1713,119 @@ func TestDiagnosticsStream(t *testing.T) {
 	}
 }
 
+// The page's one SSE connection carries the open session's events and the
+// global host diagnostics together, tagged by kind, and keeps working across a
+// settings change that retires the worker and the next send's fresh one.
+func TestStreamCarriesEventsAndDiagnostics(t *testing.T) {
+	b := &modelBackend{backend: backend{confirm: true}}
+	m := runner.New(context.Background(), b, 2)
+	t.Cleanup(m.Close)
+	h := New(m, Options{})
+	post := func(path, body string, status int) {
+		t.Helper()
+		w := request(h, "POST", "/api/"+path, body, nil, "http://pai.test")
+		if w.Code != status {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+	}
+	post("send", `{"name":"one","text":"hello"}`, 202)
+	s := wait(t, m, func(s runner.Snapshot) bool { return s.Pending != nil })
+
+	server := httptest.NewServer(h)
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/api/stream?name=one", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("stream = %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	frames := make(chan streamFrame, 128)
+	go func() {
+		defer close(frames)
+		sc := bufio.NewScanner(resp.Body)
+		sc.Buffer(make([]byte, 64*1024), 1<<20)
+		for sc.Scan() {
+			line := sc.Text()
+			if !strings.HasPrefix(line, "data: ") {
+				continue
+			}
+			var f streamFrame
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &f); err != nil {
+				return
+			}
+			select {
+			case frames <- f:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	next := func(match func(streamFrame) bool, what string) streamFrame {
+		t.Helper()
+		deadline := time.After(5 * time.Second)
+		for {
+			select {
+			case f, ok := <-frames:
+				if !ok {
+					t.Fatalf("stream closed while waiting for %s", what)
+				}
+				if match(f) {
+					return f
+				}
+			case <-deadline:
+				t.Fatalf("no %s frame on the stream", what)
+			}
+		}
+	}
+
+	// The session's initial snapshot arrives on the same connection.
+	snap := next(func(f streamFrame) bool {
+		return f.Kind == "event" && f.Event != nil && f.Event.Type == "snapshot"
+	}, "session snapshot")
+	if snap.Event.Snapshot.Pending == nil || snap.Event.Snapshot.Pending.ID != s.Pending.ID {
+		t.Fatalf("first snapshot lost the pending approval: %+v", snap.Event.Snapshot.Pending)
+	}
+
+	// Answering it emits a tool diagnostic, tagged so the page can route it to
+	// the Logs tab instead of the conversation.
+	body, _ := json.Marshal(map[string]any{"name": "one", "prompt_id": s.Pending.ID, "text": "", "choice": "deny"})
+	post("reply", string(body), 202)
+	diag := next(func(f streamFrame) bool {
+		return f.Kind == "diagnostic" && f.Diagnostic != nil && f.Diagnostic.Kind == "tool"
+	}, "tool diagnostic")
+	if diag.Diagnostic.Session != "one" || diag.Diagnostic.Subject != "execute" || diag.Diagnostic.Outcome != "skipped" {
+		t.Fatalf("tool diagnostic = %+v", diag.Diagnostic)
+	}
+
+	// A settings change retires the worker and closes its event channel. The
+	// stream stays up and subscribes to the next worker when one starts.
+	wait(t, m, func(s runner.Snapshot) bool { return s.State == "awaiting" })
+	post("model", `{"name":"one","model":"test:custom"}`, 200)
+	post("send", `{"name":"one","text":"again"}`, 202)
+	fresh := next(func(f streamFrame) bool {
+		return f.Kind == "event" && f.Event != nil && f.Event.Type == "snapshot" && f.Event.Snapshot.State != "stopped"
+	}, "fresh worker snapshot")
+	if fresh.Event.Snapshot.Name != "one" {
+		t.Fatalf("fresh worker snapshot = %+v", fresh.Event.Snapshot)
+	}
+
+	// The combined stream is authenticated and read-only like the others.
+	if w := request(New(m, Options{Token: "secret"}), "GET", "/api/stream?name=one", "", nil, ""); w.Code != 401 {
+		t.Fatalf("unauthenticated = %d, want 401", w.Code)
+	}
+	if w := request(h, "POST", "/api/stream", "", nil, "http://pai.test"); w.Code != 405 {
+		t.Fatalf("POST = %d, want 405", w.Code)
+	}
+}
+
 func TestActionsAndSSEReconnect(t *testing.T) {
 	m := runner.New(context.Background(), backend{confirm: true}, 2)
 	t.Cleanup(m.Close)

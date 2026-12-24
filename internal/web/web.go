@@ -1005,6 +1005,11 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.diagnostics(w, r)
+	case "/api/stream":
+		if !method(w, r, http.MethodGet) {
+			return
+		}
+		h.stream(w, r)
 	case "/api/create":
 		if !method(w, r, http.MethodPost) {
 			return
@@ -1490,11 +1495,124 @@ func (h *handler) diagnostics(w http.ResponseWriter, r *http.Request) {
 	streamSSE(w, r, diagnostics)
 }
 
-// streamSSE copies a typed channel to an event-stream response until the client
-// leaves, the credential's lifetime ends, or the channel closes. Session events
-// and host diagnostics share these transport rules, so the heartbeat, deadline,
-// and flush behaviour cannot drift between them.
-func streamSSE[T any](w http.ResponseWriter, r *http.Request, values <-chan T) {
+// streamFrame is one frame on the browser's combined stream: a session event or
+// a host diagnostic, tagged so one connection can carry both without the client
+// guessing from the payload's fields.
+type streamFrame struct {
+	Kind       string             `json:"kind"`
+	Event      *runner.Event      `json:"event,omitempty"`
+	Diagnostic *runner.Diagnostic `json:"diagnostic,omitempty"`
+}
+
+// stream is the page's one long-lived connection: the open session's events
+// (when a worker for name exists) and the host diagnostics together. It used to
+// be two EventSource streams per page, and browsers cap an origin at six
+// HTTP/1.1 connections, so a few tabs saturated the pool and every other request
+// queued until the client timed out. A settings change retires a worker and the
+// next send starts another, so the connection stays open and subscribes to the
+// named worker again instead of dropping the diagnostics with it.
+func (h *handler) stream(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("name")
+	diagnostics, unsubscribeDiagnostics, err := h.manager.SubscribeDiagnostics()
+	if err != nil {
+		managerError(w, err)
+		return
+	}
+	defer unsubscribeDiagnostics()
+
+	var (
+		events        <-chan runner.Event
+		unsubscribe   func()
+		resubscribeAt <-chan time.Time
+	)
+	stopEvents := func() {
+		if unsubscribe != nil {
+			unsubscribe()
+			unsubscribe = nil
+		}
+		events = nil
+	}
+	defer stopEvents()
+	trySubscribe := func() {
+		if name == "" || events != nil {
+			return
+		}
+		ch, unsub, err := h.manager.Subscribe(name)
+		if err != nil {
+			// No live worker yet, or the last one retired: keep the
+			// diagnostics flowing and look for a worker shortly.
+			resubscribeAt = time.After(500 * time.Millisecond)
+			return
+		}
+		events, unsubscribe, resubscribeAt = ch, unsub, nil
+	}
+	trySubscribe()
+
+	sink := openSSE(w, r)
+	ticker := time.NewTicker(sseHeartbeat)
+	defer ticker.Stop()
+	// Expiring connections bound credential lifetime; reconnect gets a fresh snapshot.
+	lifetime := time.NewTimer(sseLifetime)
+	defer lifetime.Stop()
+	for {
+		var frame string
+		select {
+		case <-r.Context().Done():
+			return
+		case <-lifetime.C:
+			return
+		case <-ticker.C:
+			frame = ": heartbeat\n\n"
+		case <-resubscribeAt:
+			resubscribeAt = nil
+			trySubscribe()
+			continue
+		case event, ok := <-events:
+			if !ok {
+				// The worker retired: stay connected for diagnostics and pick up
+				// the next worker after the reconnect.
+				stopEvents()
+				trySubscribe()
+				continue
+			}
+			data, err := json.Marshal(streamFrame{Kind: "event", Event: &event})
+			if err != nil {
+				return
+			}
+			frame = "data: " + string(data) + "\n\n"
+		case diagnostic, ok := <-diagnostics:
+			if !ok {
+				return
+			}
+			data, err := json.Marshal(streamFrame{Kind: "diagnostic", Diagnostic: &diagnostic})
+			if err != nil {
+				return
+			}
+			frame = "data: " + string(data) + "\n\n"
+		}
+		if !sink.write(frame) {
+			return
+		}
+	}
+}
+
+// Event streams share one transport: the heartbeat, credential lifetime, and
+// per-frame write deadline must not drift between /api/events, /api/diagnostics
+// and the combined /api/stream.
+const (
+	sseHeartbeat = 10 * time.Second
+	// Expiring connections bound credential lifetime; reconnect gets a fresh snapshot.
+	sseLifetime = 30 * time.Minute
+)
+
+// sseSink owns the event-stream response envelope: headers, the read deadline
+// clearing, and the per-frame write deadline and flush.
+type sseSink struct {
+	w  http.ResponseWriter
+	rc *http.ResponseController
+}
+
+func openSSE(w http.ResponseWriter, r *http.Request) *sseSink {
 	rc := http.NewResponseController(w)
 	// ServeHTTP arms a request read deadline. A streaming response never reads
 	// again, and the expired deadline tears the connection down — which is why an
@@ -1503,10 +1621,33 @@ func streamSSE[T any](w http.ResponseWriter, r *http.Request, values <-chan T) {
 	_ = rc.SetReadDeadline(time.Time{})
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
-	ticker := time.NewTicker(10 * time.Second)
+	// Send the headers now so an idle stream (no session events yet, no
+	// diagnostic yet) still opens on the client instead of waiting for its
+	// first frame or heartbeat.
+	_ = rc.Flush()
+	return &sseSink{w: w, rc: rc}
+}
+
+// write sends one frame under its own deadline; false means the client is gone.
+func (s *sseSink) write(frame string) bool {
+	if s.rc.SetWriteDeadline(time.Now().Add(5*time.Second)) != nil {
+		return false
+	}
+	if _, err := io.WriteString(s.w, frame); err != nil {
+		return false
+	}
+	return s.rc.Flush() == nil
+}
+
+// streamSSE copies a typed channel to an event-stream response until the client
+// leaves, the credential's lifetime ends, or the channel closes. Session events
+// and host diagnostics share these transport rules, so the heartbeat, deadline,
+// and flush behaviour cannot drift between them.
+func streamSSE[T any](w http.ResponseWriter, r *http.Request, values <-chan T) {
+	sink := openSSE(w, r)
+	ticker := time.NewTicker(sseHeartbeat)
 	defer ticker.Stop()
-	// Expiring connections bound credential lifetime; reconnect gets a fresh snapshot.
-	lifetime := time.NewTimer(30 * time.Minute)
+	lifetime := time.NewTimer(sseLifetime)
 	defer lifetime.Stop()
 	for {
 		var frame string
@@ -1527,13 +1668,7 @@ func streamSSE[T any](w http.ResponseWriter, r *http.Request, values <-chan T) {
 			}
 			frame = "data: " + string(data) + "\n\n"
 		}
-		if rc.SetWriteDeadline(time.Now().Add(5*time.Second)) != nil {
-			return
-		}
-		if _, err := io.WriteString(w, frame); err != nil {
-			return
-		}
-		if rc.Flush() != nil {
+		if !sink.write(frame) {
 			return
 		}
 	}

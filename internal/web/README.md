@@ -390,10 +390,21 @@ rejected; there is no URL authentication.
   happened before SSE subscribed). The manager retains at most 32 failed-session
   snapshots in memory; an accepted send or successful session mutation clears
   that session's failure. Returns 404 when neither live nor retained state exists.
+- `GET /api/stream?name=...`: the browser's one SSE connection. Each frame is
+  `{"kind":"event","event":<runner.Event>}` or
+  `{"kind":"diagnostic","diagnostic":<runner.Diagnostic>}`: the open session's
+  events (subscribing while a worker for `name` exists and again after a
+  settings change retires one) plus the global host diagnostics below. One
+  connection per page keeps several open tabs inside the browser's six-
+  connections-per-origin HTTP/1.1 limit instead of saturating it with two SSE
+  streams each. No Last-Event-ID replay. Read-only; the usual auth and method
+  rules apply.
 - `GET /api/events?name=...`: SSE `data: <runner.Event>` frames, default message
   event; heartbeat comments. No Last-Event-ID replay. 404 for no live worker.
+  Kept for non-browser clients (`pai conn`); the page uses `/api/stream`.
 - `GET /api/diagnostics`: SSE `data: <runner.Diagnostic>` frames (lowercase
-  fields), heartbeat comments. The browser counterpart of
+  fields), heartbeat comments. Kept for non-browser clients; the page reads the
+  same diagnostics from `/api/stream`. The browser counterpart of
   `pai serve --debug-log`: probe verdicts, scheduler decisions, model usage, and
   one line per finished tool (`tool execute: 1.234s (ok)`), which is what tells a
   slow command from a slow model. Global rather than per-session, no replay (the pane
@@ -527,10 +538,10 @@ the order is the contract.
 | `js/90-render.js` | turn cards: headings, prose, action badge |
 | `js/100-tools.js` | tool cards: payload renderers, observation chips |
 | `js/110-history.js` | history pagination and session metadata |
-| `js/120-snapshot.js` | the snapshot, prompts, the live event stream |
+| `js/120-snapshot.js` | the snapshot, prompts, and the page's one SSE stream |
 | `js/130-context.js` | the context inspector |
 | `js/140-session.js` | session select/restore/rewind and sidebar actions |
-| `js/150-streams.js` | the activity feed and the diagnostics log |
+| `js/150-streams.js` | the activity feed and the host diagnostics log |
 | `js/160-groups.js` | the group inspector |
 | `js/170-groupwrites.js` | group and board writes |
 | `js/180-wiring.js` | the one place DOM events are bound (loads last) |

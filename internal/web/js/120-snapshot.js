@@ -165,24 +165,41 @@ async function loadSnapshot() {
   try { const s = await api(query('snapshot', 0)); if (version === generation) snapshot(s); }
   catch (e) { if (version !== generation) return; if (e.status === 404) { stopRunProgress(); usageSnapshot({}); $('state').textContent = 'Stored session · no live runtime'; clearPending(); liveModel = ''; modelBlocked = false; sessionBusy = false; modelControls(); controls(); await loadHistory(true); } else error(e); }
 }
-function disconnect() { stopRunProgress(); clearReasoning(); if (stream) stream.close(); stream = null; clearTimeout(retry); retry = null; retryDelay = 2500; clearTimeout(refreshTimer); }
-function connect() {
-  if (!selected || !$('login').hidden || stream) return;
+function disconnect() {
+  stopRunProgress(); clearReasoning();
+  if (stream) { const open = stream; stream = null; streamName = null; open.close(); }
+  clearTimeout(retry); retry = null; retryDelay = 2500; clearTimeout(refreshTimer);
+}
+// One EventSource per page carries the open session's events and the global
+// host diagnostics together. Two streams per page let a few open tabs exhaust
+// a browser's six-connection-per-origin limit, queuing every other request
+// behind the unused long-lived ones until the 20s API timeout. The server tags
+// each frame {kind:'event'|'diagnostic', event|diagnostic}.
+function connectStream(name) {
+  name = name || '';
+  if (!$('login').hidden || typeof EventSource !== 'function') return;
+  if (stream && streamName === name) return;
+  if (stream) { const old = stream; stream = null; old.close(); }
   clearTimeout(retry); retry = null;
-  const version = generation;
-  stream = new EventSource('/api/events?name=' + encodeURIComponent(selected));
+  const version = generation, sub = name;
+  streamName = name;
+  stream = new EventSource('/api/stream' + (name ? '?name=' + encodeURIComponent(name) : ''));
   const connection = stream;
   lastEventAt = Date.now();
   stream.onopen = () => {
     if (version !== generation || stream !== connection) return;
     retryDelay = 2500;
+    diagnosticNote('Connected. Host events appear here as they happen.');
   };
   stream.onmessage = e => {
-    if (version !== generation || stream !== connection) return;
+    if (stream !== connection) return;
     lastEventAt = Date.now();
     retryDelay = 2500;
-    const event = JSON.parse(e.data);
-
+    let frame;
+    try { frame = JSON.parse(e.data); } catch (_) { return; }
+    if (frame.kind === 'diagnostic') { if (frame.diagnostic) receiveDiagnostic(frame.diagnostic); return; }
+    if (frame.kind !== 'event' || !frame.event || version !== generation) return;
+    const event = frame.event;
     if (!['reasoning','notice','snapshot'].includes(event.type)) flushReasoning();
     snapshot(event.snapshot);
     if (event.data !== undefined) {
@@ -195,9 +212,11 @@ function connect() {
     scheduleContext();
   };
   stream.onerror = () => {
-    if (version !== generation || stream !== connection) return;
+    if (stream !== connection) return;
     stopRunProgress();
-    stream.close(); stream = null;
+    diagnosticNote('Host log connection lost; retrying…');
+    stream = null; streamName = null;
+    connection.close();
     // A missing/evicted runtime is normal. Polling also discovers later sends;
     // the delay grows while the server stays unreachable and resets on an open.
     const wait = retryDelay;
@@ -205,9 +224,10 @@ function connect() {
     retry = setTimeout(async () => {
       if (version !== generation) return;
       // Recover even if the snapshot fetch fails; a rejected callback would
-      // otherwise skip connect() and leave the UI frozen on a stale phase.
-      try { await loadSnapshot(); scheduleHistory(); } catch (_) {}
-      if (version === generation) connect();
+      // otherwise skip the reconnect and leave the UI frozen on a stale phase.
+      if (selected) { try { await loadSnapshot(); scheduleHistory(); } catch (_) {} }
+      if (version === generation && !stream) connectStream(sub);
     }, wait);
   };
 }
+function connect() { connectStream(selected); }

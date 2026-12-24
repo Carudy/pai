@@ -64,33 +64,22 @@ function activity(event) {
 // ── Host diagnostics (Logs tab) ─────────────────────────────
 // `pai serve --debug-log` and this pane read the same stream: probe verdicts,
 // scheduler decisions, model usage. It is global rather than per-session because
-// each line already names its session, and one page-wide stream outlives session
-// switches. There is no replay, matching the CLI, which also starts at launch.
-function connectDiagnostics() {
-  if (typeof EventSource !== 'function' || diagnosticsStream) return;
-  diagnosticsStream = new EventSource('/api/diagnostics');
-  // Until the first fact arrives the pane is empty, so it is also where a
-  // connection problem is visible; after that the lines speak for themselves.
-  diagnosticsStream.onopen = () => diagnosticNote('Connected. Host events appear here as they happen.');
-  diagnosticsStream.onerror = () => diagnosticNote('Host log connection lost; retrying…');
-  diagnosticsStream.onmessage = event => {
-    let diagnostic;
-    try { diagnostic = JSON.parse(event.data); } catch (_) { return; }
-    appendDiagnostic(diagnostic);
-    // Only the facts that can change a session's state: an activation starting or
-    // ending, or a service being started, stopped, created, or edited.
-    if (diagnostic && (diagnostic.kind === 'activation' || diagnostic.kind === 'service' || diagnostic.kind === 'session')) scheduleSessionStateRefresh();
-  };
+// each line already names its session. It lives on the page's one EventSource
+// alongside the open session's events (see connectStream); when no session is
+// open the connection still runs so the Logs tab keeps filling. No replay,
+// matching the CLI, which also starts at launch.
+function receiveDiagnostic(diagnostic) {
+  appendDiagnostic(diagnostic);
+  // Only the facts that can change a session's state: an activation starting or
+  // ending, or a service being started, stopped, created, or edited.
+  if (diagnostic && (diagnostic.kind === 'activation' || diagnostic.kind === 'service' || diagnostic.kind === 'session')) scheduleSessionStateRefresh();
 }
 function diagnosticNote(message) {
   const note = $('diagnostics-empty'), host = $('diagnostics');
   if (note && host && !host.children.length) note.textContent = message;
 }
-function disconnectDiagnostics() {
-  if (!diagnosticsStream) return;
-  diagnosticsStream.close();
-  diagnosticsStream = null;
-}
+function connectDiagnostics() { connectStream(selected || ''); }
+function disconnectDiagnostics() { disconnect(); }
 // One line, one fact: whitespace and terminal controls collapse so a probe's
 // multi-line output cannot break the log's shape or inject formatting.
 function diagnosticField(value) {
