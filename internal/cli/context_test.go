@@ -2,10 +2,12 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Carudy/pai/internal/chat"
+	"github.com/Carudy/pai/internal/config"
 	"github.com/Carudy/pai/internal/core"
 	"github.com/Carudy/pai/internal/runner"
 	"github.com/Carudy/pai/internal/session"
@@ -126,5 +128,55 @@ func TestServeBackendContext(t *testing.T) {
 	}
 	if _, err := b.Context("bad/name", 0, 10); err == nil {
 		t.Error("an invalid session name should be rejected")
+	}
+}
+
+// Inspect must show the same per-session head the loop sends: the session
+// prompt addition (and, for a service, the manifest goal and service actions).
+func TestContextHeadIncludesSessionBlocks(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("PAI_CONFIG_DIR", "")
+	store, err := session.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	cwd, _ := os.Getwd()
+	b := &serveBackend{store: store, cwd: cwd}
+	if _, err := b.Create("ctx2", cwd); err != nil {
+		t.Fatal(err)
+	}
+
+	// A session prompt file written under the new prompts/sessions path.
+	if err := config.SaveSessionPrompt("ctx2", config.SessionPrompt{Head: "review only, never rewrite"}); err != nil {
+		t.Fatal(err)
+	}
+	view, err := b.Context("ctx2", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(view.Head, "## Session instructions") || !strings.Contains(view.Head, "review only, never rewrite") {
+		t.Errorf("context head lacks the session instructions:\n%s", view.Head)
+	}
+
+	// A persistent session adds its standing goal and the service action set.
+	manifest := "[service]\ngoal = \"watch the river level\"\nrole = \"devops\"\nworkspace = \"" + cwd + "\"\n"
+	if _, err := b.CreateService("svc2", manifest, false); err != nil {
+		t.Fatalf("create service: %v", err)
+	}
+	sv, err := b.Context("svc2", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(sv.Head, "## Service goal") || !strings.Contains(sv.Head, "watch the river level") {
+		t.Errorf("service context head lacks the standing goal:\n%s", sv.Head)
+	}
+	if !strings.Contains(sv.Head, "\"action\":\"inform\"") && !strings.Contains(sv.Head, "inform") {
+		t.Errorf("service context head does not offer the service actions")
+	}
+	if !strings.Contains(sv.Tail, "inform") {
+		t.Errorf("service context tail does not list inform")
 	}
 }

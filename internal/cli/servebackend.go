@@ -744,17 +744,9 @@ func (b *serveBackend) Context(name string, offset, limit int) (runner.ContextVi
 	if err != nil {
 		return runner.ContextView{}, fmt.Errorf("load config: %w", err)
 	}
-	role := s.Meta.Role
-	if role == "" {
-		role = cfg.DefaultRole
-	}
-	extra, extraTools, err := config.LoadRoleExtraEntry(role)
+	rp, err := b.contextPromptLocked(s, cfg)
 	if err != nil {
-		return runner.ContextView{}, fmt.Errorf("load role extra: %w", err)
-	}
-	rp, err := chat.LoadRolePromptForSession(role, extra, extraTools, cfg.TrustedProjects, s.Meta.Cwd, s.Meta.CreatedAt)
-	if err != nil {
-		return runner.ContextView{}, fmt.Errorf("load role: %w", err)
+		return runner.ContextView{}, err
 	}
 	// The same trigger conversion the loop applies, so what Inspect shows is what a
 	// request would send when the estimate has been calibrated against this session.
@@ -799,6 +791,121 @@ func (b *serveBackend) Context(name string, offset, limit int) (runner.ContextVi
 		view.Cards[i] = runner.ContextCard{Seq: c.Seq, Role: c.Role, Kind: c.Kind, Original: c.Original, Sent: c.Sent, State: c.State, Essential: c.Essential}
 	}
 	return view, nil
+}
+
+// contextPromptLocked composes the session-level prompt head the loop would
+// send: the role plus the group, service goal, remote-mail and session-prompt
+// blocks. Inspect used to show only the bare role head, hiding every per-session
+// block so the pane disagreed with the request. Caller holds b.mu.
+func (b *serveBackend) contextPromptLocked(s *session.Session, cfg *config.UserConfig) (*chat.RolePrompt, error) {
+	role := s.Meta.Role
+	if role == "" {
+		role = cfg.DefaultRole
+	}
+	extra, extraTools, err := config.LoadRoleExtraEntry(role)
+	if err != nil {
+		return nil, fmt.Errorf("load role extra: %w", err)
+	}
+
+	// Team context: the same brief the loop builds from the directory.
+	var brief chat.GroupBrief
+	inGroup := false
+	if gs, ok := b.store.(session.GroupStore); ok && s.Meta.ID != "" {
+		if g, in, err := gs.GroupBySession(s.Meta.ID); err == nil && in {
+			inGroup = true
+			brief = chat.GroupBrief{Name: g.Name, Goal: g.Goal, Lead: g.LeadName}
+			if members, err := gs.GroupMembers(g.ID); err == nil {
+				for _, mem := range members {
+					brief.Members = append(brief.Members, mem.Name)
+					if mem.Intro != "" {
+						if brief.Roles == nil {
+							brief.Roles = make(map[string]string, len(members))
+						}
+						brief.Roles[mem.Name] = mem.Intro
+					}
+				}
+			}
+		}
+	}
+
+	// Remote mail: the session's selected hosts that still exist in peers.toml.
+	var hosts []string
+	self := ""
+	if book, err := config.LoadPeers(); err == nil && book != nil && book.Host != "" && len(book.Peers) > 0 {
+		seen := map[string]bool{}
+		for _, h := range s.Meta.RemotePeers {
+			if _, ok := book.Peers[h]; ok && !seen[h] {
+				seen[h] = true
+				hosts = append(hosts, h)
+			}
+		}
+		sort.Strings(hosts)
+		if len(hosts) > 0 {
+			self = s.Meta.Name + "@" + book.Host
+		}
+	}
+	remote := len(hosts) > 0
+
+	// The session-scoped tools the loop would add to the role.
+	var sessionTools []string
+	groupSource := ""
+	if s.Meta.Mode == session.ModeService {
+		if inGroup {
+			sessionTools = []string{"mail", "task_add", "task_claim", "task_update", "task_list"}
+			groupSource = "group:" + brief.Name
+		}
+		if remote {
+			sessionTools = append(sessionTools, "remote_mail")
+			if groupSource == "" {
+				groupSource = "remote:mailbox"
+			}
+		}
+	} else {
+		if _, ok := b.store.(interface {
+			PersonalGroupID(string) (string, error)
+		}); ok {
+			sessionTools = []string{"task_add", "task_claim", "task_update", "task_list"}
+		}
+		if remote {
+			sessionTools = append(sessionTools, "remote_mail")
+		}
+		if len(sessionTools) > 0 {
+			groupSource = "session:board"
+		}
+	}
+
+	rp, err := chat.LoadRolePromptWithOptions(role, chat.PromptOptions{
+		Extra:           extra,
+		ExtraTools:      extraTools,
+		SessionTools:    sessionTools,
+		SessionSource:   groupSource,
+		TrustedProjects: cfg.TrustedProjects,
+		WorkingDir:      s.Meta.Cwd,
+		Born:            s.Meta.CreatedAt,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("load role: %w", err)
+	}
+	if s.Meta.Mode == session.ModeService {
+		rp.SetActions(chat.ServiceActions())
+		if ss, ok := b.store.(session.ServiceStore); ok {
+			if info, err := ss.ServiceInfo(s.Meta.Name); err == nil && info.Spec != "" {
+				if manifest, err := config.ParseStoredServiceSpec(info.Spec); err == nil && manifest.Goal != "" {
+					rp.SetStanding(manifest.Goal)
+				}
+			}
+		}
+	}
+	if inGroup {
+		rp.SetGroup(brief)
+	}
+	if remote {
+		rp.SetRemote(self, hosts)
+	}
+	if sp := config.LoadSessionPrompt(s.Meta.Name); sp.Head != "" || sp.Tail != "" {
+		rp.SetSessionExtra(sp.Head, sp.Tail)
+	}
+	return rp, nil
 }
 
 // SetOverride records the user's surgery on one turn. It changes only what a run
