@@ -1959,12 +1959,22 @@ async function verifyQueuePanel() {
   assert.equal(areas[0].value, 'first queued');
   assert.equal(areas[1].value, 'steer me');
   assert.equal(areas[0].disabled, true, 'a row starts read-only');
-  // Edit: the pencil enables the textarea and Save posts the new text.
-  const edit = descendants(items[0]).find(n => n.className === 'queue-edit');
+  // Edit: the pencil enables the textarea and Save posts the new text. The
+  // list is re-rendered into edit mode, so the row is read back fresh.
+  const itemsNow = () => descendants(list).filter(n => n.className === 'queue-item');
+  const edit = descendants(itemsNow()[0]).find(n => n.className === 'queue-edit');
   edit.onclick();
-  assert.equal(areas[0].disabled, false, 'edit unlocks the textarea');
-  areas[0].value = 'edited task';
-  const save = descendants(items[0]).find(n => n.tag === 'button' && n.textContent === 'Save');
+  let areasNow = itemsNow().map(row => descendants(row).find(n => n.tag === 'textarea'));
+  assert.equal(areasNow[0].disabled, false, 'edit unlocks the textarea');
+  areasNow[0].value = 'edited task';
+  areasNow[0].oninput();
+  // A live snapshot arrives on every reasoning delta; it must not throw the
+  // reader out of edit mode or lose what they typed.
+  p.run("snapshot({state:'busy',phase:'reasoning',queued:2,queued_items:[{id:1,text:'first queued',kind:'task'},{id:2,text:'steer me',kind:'steer'}]})");
+  areasNow = itemsNow().map(row => descendants(row).find(n => n.tag === 'textarea'));
+  assert.equal(areasNow[0].disabled, false, 'a snapshot keeps the row in edit mode');
+  assert.equal(areasNow[0].value, 'edited task', 'and keeps the typed draft');
+  const save = descendants(itemsNow()[0]).find(n => n.tag === 'button' && n.textContent === 'Save');
   await save.onclick();
   const calls = JSON.parse(p.run('JSON.stringify(calls)'));
   assert.equal(calls[0][0], 'queue/update', 'Save posts to queue/update');
@@ -1972,7 +1982,7 @@ async function verifyQueuePanel() {
   assert.equal(calls[0][1].id, 1);
   assert.equal(calls[0][1].text, 'edited task');
   // Delete: the cross asks for confirmation, then posts the id.
-  const del = descendants(items[1]).find(n => n.className === 'queue-delete');
+  const del = descendants(itemsNow()[1]).find(n => n.className === 'queue-delete');
   await del.onclick();
   const after = JSON.parse(p.run('JSON.stringify(calls)'));
   assert.equal(after[1][0], 'queue/delete', 'delete posts to queue/delete');
