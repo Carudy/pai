@@ -285,6 +285,9 @@ func runSession(ctx context.Context, args []string, stdout io.Writer, log *tui.L
 			log.Errorf("Error: %v\n", err)
 			return 1
 		}
+		if err := config.RemoveSessionPrompt(args[1]); err != nil {
+			log.Errorf("Warning: could not remove the session prompt: %v\n", err)
+		}
 		fmt.Fprintf(stdout, "Deleted session %q.\n", args[1])
 		return 0
 
@@ -296,6 +299,9 @@ func runSession(ctx context.Context, args []string, stdout io.Writer, log *tui.L
 		if err := store.Rename(args[1], args[2]); err != nil {
 			log.Errorf("Error: %v\n", err)
 			return 1
+		}
+		if err := config.MoveSessionPrompt(args[1], args[2]); err != nil {
+			log.Errorf("Warning: could not move the session prompt: %v\n", err)
 		}
 		fmt.Fprintf(stdout, "Renamed %q to %q.\n", args[1], args[2])
 		return 0

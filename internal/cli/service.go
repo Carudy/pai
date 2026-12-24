@@ -237,6 +237,9 @@ func serviceDelete(name string, stdout io.Writer, log *tui.Logger) int {
 		log.Errorf("Error: %v\n", err)
 		return 1
 	}
+	if err := config.RemoveSessionPrompt(name); err != nil {
+		log.Errorf("Warning: could not remove the session prompt: %v\n", err)
+	}
 	fmt.Fprintf(stdout, "deleted service %s\n", name)
 	return 0
 }
