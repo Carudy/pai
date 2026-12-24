@@ -99,6 +99,10 @@ func Run(ctx context.Context, cfg *config.UserConfig, rt *Runtime, history []pro
 	if len(rt.RemoteHosts) > 0 {
 		rp.SetRemote(rt.RemoteSelf, rt.RemoteHosts)
 	}
+	// The session's own prompt addition (~/.config/pai/prompts/<name>.toml).
+	if sp := config.LoadSessionPrompt(rt.SessionName); sp.Head != "" || sp.Tail != "" {
+		rp.SetSessionExtra(sp.Head, sp.Tail)
+	}
 	if err := checkToolCoverage(rp); err != nil {
 		return err
 	}

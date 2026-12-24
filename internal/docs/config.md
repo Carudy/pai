@@ -38,6 +38,12 @@ secrets; add `--reveal` to print one.
   mail to. See `pai docs group-mail`.
 - `roles/<name>.toml` and `tools/<name>.toml` — your own roles and custom
   tools.
+- `prompts/<session>.toml` — a prompt addition for one session: `head` is
+  folded into the session's system prompt (cached, holds for the whole
+  session) and an optional `tail` is repeated each turn (keep it short).
+  Changing the file takes effect the next time the session's worker is
+  built (e.g. after a settings change or restart); it follows a rename and is
+  removed with the session.
 
 ## Trust
 

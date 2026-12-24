@@ -78,6 +78,11 @@ type RolePrompt struct {
 	// names are rendered; never a URL or a token.
 	remoteSelf  string
 	remoteHosts []string
+	// sessionHead and sessionTail are this session's own prompt addition from
+	// ~/.config/pai/prompts/<session>.toml: instructions for the whole session
+	// (head) and an optional short note repeated each turn (tail).
+	sessionHead string
+	sessionTail string
 
 	workingDir string
 	hostInfo   string
@@ -213,6 +218,15 @@ func (rp *RolePrompt) SetStanding(text string) *RolePrompt {
 	return rp
 }
 
+// SetSessionExtra installs this session's own prompt addition and recomposes
+// the head. Empty text clears it, keeping the bytes exactly as before.
+func (rp *RolePrompt) SetSessionExtra(head, tail string) *RolePrompt {
+	rp.sessionHead = strings.TrimSpace(head)
+	rp.sessionTail = strings.TrimSpace(tail)
+	rp.head = composeHead(rp, rp.hostInfo)
+	return rp
+}
+
 // Head returns the prompt head sent before the history. It is byte-identical from
 // one request of a session to the next, which is what prefix caching keys on.
 func (rp *RolePrompt) Head() string { return rp.head }
@@ -257,6 +271,10 @@ func (rp *RolePrompt) ToolNames() []string {
 // approached, so this reminds rather than pushes.
 func (rp *RolePrompt) tail() string {
 	var b strings.Builder
+	if extra := strings.TrimSpace(rp.sessionTail); extra != "" {
+		b.WriteString(extra)
+		b.WriteString("\n\n")
+	}
 	b.WriteString(OutputReminder())
 	if len(rp.Tools) > 0 {
 		b.WriteString("\nIndependent calls may share one reply: {\"calls\":[{\"toolname\":\"…\",\"payload\":…,\"reason\":\"…\"}]} runs them in order.")
@@ -303,6 +321,13 @@ func composeHead(rp *RolePrompt, hostInfo string) string {
 	if goal := strings.TrimSpace(rp.standing); goal != "" {
 		b.WriteString("\n\n## Service goal\n")
 		b.WriteString(goal)
+	}
+	// The session's own addition sits after the role/standing guidance and
+	// before the addressing blocks: it is the user's instruction for this
+	// particular session.
+	if extra := strings.TrimSpace(rp.sessionHead); extra != "" {
+		b.WriteString("\n\n## Session instructions\n")
+		b.WriteString(extra)
 	}
 	// The group block says who the colleagues are and how to reach them. It is
 	// constant for the worker's life, so it stays in the frozen head; nothing

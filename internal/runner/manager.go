@@ -953,6 +953,11 @@ func (m *Manager) Rename(name, newName string) error {
 		r.name = newName
 		m.setResidentLocked(r)
 	}
+	// The session's own prompt file travels with its name.
+	if err := config.MoveSessionPrompt(name, newName); err != nil {
+		m.diag(Diagnostic{Session: newName, Kind: "session", Subject: "prompt", Outcome: "failed",
+			Detail: "move session prompt: " + err.Error()})
+	}
 	return nil
 }
 
@@ -1017,6 +1022,11 @@ func (m *Manager) Delete(name string) error {
 	delete(m.acceptsMail, name)
 	delete(m.remotePeers, name)
 	delete(m.compactAfter, name)
+	// A deleted session's own prompt file goes with it.
+	if err := config.RemoveSessionPrompt(name); err != nil {
+		m.diag(Diagnostic{Session: name, Kind: "session", Subject: "prompt", Outcome: "failed",
+			Detail: "remove session prompt: " + err.Error()})
+	}
 	// A deleted session must stop being scheduled; otherwise its timer would wake
 	// a name that no longer exists. reserveIdle left m.mu held for this update.
 	if _, ok := m.residentLocked(name); ok {

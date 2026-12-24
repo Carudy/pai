@@ -28,6 +28,10 @@ See the [module map](../organization.md) for its near-leaf position.
   token is a credential: `Redacted` masks it and `ResetTemplate` keeps it, while
   the URL and origin reset with the rest. Flag/environment precedence is resolved
   in `cli`, not here.
+- `LoadSessionPrompt` / `SaveSessionPrompt` read and write a session's own
+  prompt addition under `<config dir>/prompts/<session>.toml` (`head` into the
+  frozen head, `tail` into the per-turn tail), bounded and truncated on load;
+  `MoveSessionPrompt` / `RemoveSessionPrompt` carry it on rename/delete.
 - `LoadPeers` reads the separate `peers.toml`: this host's name, whether it
   accepts remote mail (`accept_mail`) and its `mailbox_token` (env fallback
   `PAI_MAILBOX_TOKEN`), plus the remote hosts' base URLs/tokens (env fallback

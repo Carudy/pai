@@ -304,6 +304,9 @@ func runRole(c *conversation, args []string) (cmdOutcome, string) {
 		c.notice("%v", err)
 		return cmdHandled, ""
 	}
+	if sp := config.LoadSessionPrompt(c.rt.SessionName); sp.Head != "" || sp.Tail != "" {
+		rp.SetSessionExtra(sp.Head, sp.Tail)
+	}
 	if err := checkToolCoverage(rp); err != nil {
 		c.notice("%v", err)
 		return cmdHandled, ""
