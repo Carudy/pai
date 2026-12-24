@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -42,6 +43,47 @@ func TestSessionPromptRoundTrip(t *testing.T) {
 	}
 	if _, err := os.Stat(SessionPromptsDir() + "/two.toml"); !os.IsNotExist(err) {
 		t.Fatalf("empty prompt left a file: %v", err)
+	}
+}
+
+// A prompt file written at the old flat location prompts/<name>.toml is still
+// read (fallback), while the new prompts/sessions/<name>.toml wins when both
+// exist and role-extra is never treated as a session file.
+func TestSessionPromptLegacyFallback(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	flat := filepath.Join(dir, "pai", "prompts")
+	if err := os.MkdirAll(flat, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(flat, "role-extra.toml"), []byte("[devops]\ntext = \"be brief\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(flat, "one.toml"), []byte("head = \"legacy head\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadSessionPrompt("one"); got.Head != "legacy head" {
+		t.Fatalf("legacy flat prompt = %+v", got)
+	}
+	// The reserved role-extra name is never loaded as a session prompt.
+	if got := LoadSessionPrompt("role-extra"); got.Head != "" || got.Tail != "" {
+		t.Fatalf("role-extra read as a session prompt: %+v", got)
+	}
+	if err := SaveSessionPrompt("one", SessionPrompt{Head: "new head"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadSessionPrompt("one"); got.Head != "new head" {
+		t.Fatalf("new sessions/ path must win = %+v", got)
+	}
+	if _, err := os.Stat(filepath.Join(flat, "sessions", "one.toml")); err != nil {
+		t.Fatalf("not saved under prompts/sessions/: %v", err)
+	}
+	// Remove drops both the new and the legacy copy.
+	if err := RemoveSessionPrompt("one"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(flat, "one.toml")); !os.IsNotExist(err) {
+		t.Fatalf("legacy file survived Remove: %v", err)
 	}
 }
 

@@ -32,18 +32,20 @@ secrets; add `--reveal` to print one.
 
 ## Other files
 
-- `role-extra.toml` — append to a role's intro or add tools, per role or for
-  every role under `[all-roles]`. See `pai docs roles-tools`.
+- `prompts/role-extra.toml` — append to a role's intro or add tools, per role
+  or for every role under `[all-roles]`. See `pai docs roles-tools`. (The old
+  root `role-extra.toml` still works as a fallback.)
 - `peers.toml` — this host's name and the remote hosts PAI may send remote
   mail to. See `pai docs group-mail`.
 - `roles/<name>.toml` and `tools/<name>.toml` — your own roles and custom
   tools.
-- `prompts/<session>.toml` — a prompt addition for one session: `head` is
-  folded into the session's system prompt (cached, holds for the whole
-  session) and an optional `tail` is repeated each turn (keep it short).
-  Changing the file takes effect the next time the session's worker is
-  built (e.g. after a settings change or restart); it follows a rename and is
-  removed with the session.
+- `prompts/sessions/<session>.toml` — a prompt addition for one session:
+  `head` is folded into the session's system prompt (cached, holds for the
+  whole session) and an optional `tail` is repeated each turn (keep it short).
+  Changing the file takes effect the next time the session's worker is built
+  (e.g. after a settings change or restart); it follows a rename and is
+  removed with the session. (The old `prompts/<session>.toml` still works as a
+  fallback.)
 
 ## Trust
 

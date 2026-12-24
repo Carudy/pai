@@ -31,13 +31,26 @@ const (
 )
 
 // SessionPromptsDir is where per-session prompt files live:
-// <config dir>/prompts. Empty when the config directory is unknown.
+// <config dir>/prompts/sessions, beside prompts/role-extra.toml (the grouped
+// prompt directory). Empty when the config directory is unknown.
 func SessionPromptsDir() string {
 	d := paths.ConfigDir()
 	if d == "" {
 		return ""
 	}
-	return filepath.Join(d, "prompts")
+	return filepath.Join(d, "prompts", "sessions")
+}
+
+// legacySessionPromptPath is where per-session prompt files lived before the
+// sessions/ subdirectory existed: <config dir>/prompts/<name>.toml. It is read
+// as a fallback so an existing file keeps working; "role-extra" is reserved
+// for prompts/role-extra.toml and never treated as a legacy session file.
+func legacySessionPromptPath(name string) string {
+	d := paths.ConfigDir()
+	if d == "" || !validSessionFile(name) || name == "role-extra" {
+		return ""
+	}
+	return filepath.Join(d, "prompts", name+".toml")
 }
 
 // validSessionFile reports whether name can be a session (and so a prompt
@@ -71,6 +84,11 @@ func LoadSessionPrompt(name string) SessionPrompt {
 		return SessionPrompt{}
 	}
 	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		if old := legacySessionPromptPath(name); old != "" {
+			data, err = os.ReadFile(old)
+		}
+	}
 	if err != nil {
 		return SessionPrompt{}
 	}
@@ -137,6 +155,11 @@ func RemoveSessionPrompt(name string) error {
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return err
 	}
+	if old := legacySessionPromptPath(name); old != "" {
+		if err := os.Remove(old); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -147,8 +170,21 @@ func MoveSessionPrompt(oldName, newName string) error {
 	if src == "" || dst == "" || src == dst {
 		return nil
 	}
-	if _, err := os.Stat(src); os.IsNotExist(err) {
-		return nil
+	moved := false
+	if _, err := os.Stat(src); err == nil {
+		if err := os.Rename(src, dst); err != nil {
+			return err
+		}
+		moved = true
 	}
-	return os.Rename(src, dst)
+	if oldSrc, oldDst := legacySessionPromptPath(oldName), legacySessionPromptPath(newName); oldSrc != "" && oldDst != "" {
+		if _, err := os.Stat(oldSrc); err == nil {
+			if err := os.Rename(oldSrc, oldDst); err != nil {
+				return err
+			}
+			moved = true
+		}
+	}
+	_ = moved
+	return nil
 }

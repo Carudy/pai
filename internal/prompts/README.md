@@ -101,7 +101,8 @@ tools = ["run_eval"]
 ## Extending a role
 
 Append your own instructions to any role's intro with
-`~/.config/pai/role-extra.toml`:
+`~/.config/pai/prompts/role-extra.toml` (the legacy root `role-extra.toml` still
+works as a fallback):
 
 ```toml
 [devops]

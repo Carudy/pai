@@ -33,7 +33,7 @@ are scoped to it.
 
 ## role-extra.toml
 
-`~/.config/pai/role-extra.toml` appends to a role without copying it: a
+`~/.config/pai/prompts/role-extra.toml` appends to a role without copying it: a
 `[<role>]` section's `text` is appended to that role's intro, and its `tools`
 adds tools; `[all-roles]` applies to every role. Example:
 

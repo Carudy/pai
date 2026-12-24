@@ -375,7 +375,7 @@ duplicated. `Ctrl+C` cancels immediately.
 ### Extending a role
 
 Append your own instructions to any role's intro with
-`~/.config/pai/role-extra.toml` — the text is added under a `[User:]` marker and
+`~/.config/pai/prompts/role-extra.toml` (legacy root `role-extra.toml` still works) — the text is added under a `[User:]` marker and
 never replaces the intro, changes the response format, or redefines the tools.
 The old `prompts.toml` was renamed to `role-extra.toml` and is always appended.
 
@@ -424,7 +424,7 @@ timeout_seconds = 300
   load error.
 - A role must list the tool in its `tools` array. To add it to a built-in role
   without copying the role, use `tools = ["run_eval"]` under that role's entry
-  in `~/.config/pai/role-extra.toml`.
+  in `~/.config/pai/prompts/role-extra.toml`.
 - Arguments are substituted verbatim; spaces, quotes, `;`, and `$(...)` stay
   inside one argument and are never interpreted by a shell.
 - Trust is by tool name: add it to `[tool] trusted_tools`, or choose **trust

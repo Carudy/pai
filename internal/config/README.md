@@ -29,7 +29,7 @@ See the [module map](../organization.md) for its near-leaf position.
   the URL and origin reset with the rest. Flag/environment precedence is resolved
   in `cli`, not here.
 - `LoadSessionPrompt` / `SaveSessionPrompt` read and write a session's own
-  prompt addition under `<config dir>/prompts/<session>.toml` (`head` into the
+  prompt addition under `<config dir>/prompts/sessions/<session>.toml` (`head` into the
   frozen head, `tail` into the per-turn tail), bounded and truncated on load;
   `MoveSessionPrompt` / `RemoveSessionPrompt` carry it on rename/delete.
 - `LoadPeers` reads the separate `peers.toml`: this host's name, whether it
@@ -52,7 +52,9 @@ See the [module map](../organization.md) for its near-leaf position.
   back. Interval floors, watcher limits, and command rules are structural rails,
   not cost budgets. The watcher's decision is the probe's own 1/0 output, so the
   manifest carries no query language.
-- `LoadRoleExtraEntry` is the role-extra seam for custom tools; the tool
+- `RoleExtraPath` resolves `prompts/role-extra.toml` (falling back to the
+  legacy root `role-extra.toml`); `LoadRoleExtraEntry` is the role-extra seam
+  for custom tools; the tool
   definitions themselves are parsed by `prompts`.
 - `Template`, `WriteTemplate`, `MergeTemplate`, and `ResetTemplate` support
   configuration initialization and maintenance.

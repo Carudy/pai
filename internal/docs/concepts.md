@@ -45,8 +45,9 @@ membership) and a persistent one stopped; the transcript is kept.
 
 ## Where PAI lives
 
-- `~/.config/pai/` — your configuration: `config.toml`, `role-extra.toml`,
-  `peers.toml`, custom `roles/` and `tools/`, the serve `token`.
+- `~/.config/pai/` — your configuration: `config.toml`, `peers.toml`, the
+  serve `token`, custom `roles/` and `tools/`, and `prompts/` (role-extra and
+  per-session prompt additions).
 - `~/.local/share/pai/` — PAI's data: the session store (`sessions.db`), the
   materialized docs in `docs/`, and archived compacted histories.
 

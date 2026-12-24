@@ -127,15 +127,33 @@ func LoadRoleExtra(roleName string) (string, error) {
 	return text, err
 }
 
+// RoleExtraPath returns the role-extra file: prompts/role-extra.toml (the
+// grouped location, beside prompts/sessions/), falling back to the legacy root
+// role-extra.toml when only that exists. Empty when the config dir is unknown.
+func RoleExtraPath() string {
+	cfgDir := paths.ConfigDir()
+	if cfgDir == "" {
+		return ""
+	}
+	newPath := filepath.Join(cfgDir, "prompts", "role-extra.toml")
+	if _, err := os.Stat(newPath); err == nil {
+		return newPath
+	}
+	oldPath := filepath.Join(cfgDir, "role-extra.toml")
+	if _, err := os.Stat(oldPath); err == nil {
+		return oldPath
+	}
+	return newPath
+}
+
 // LoadRoleExtraEntry returns both the extra intro text and any tools the user
 // added to the role. Tools are names resolved by prompts; a name still has to
 // exist and is still bounded by the role's capability check.
 func LoadRoleExtraEntry(roleName string) (string, []string, error) {
-	cfgDir := paths.ConfigDir()
-	if cfgDir == "" {
+	path := RoleExtraPath()
+	if path == "" {
 		return "", nil, nil
 	}
-	path := filepath.Join(cfgDir, "role-extra.toml")
 
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {

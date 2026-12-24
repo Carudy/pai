@@ -27,6 +27,33 @@ func TestLoadRoleExtra(t *testing.T) {
 	}
 }
 
+// The role-extra file lives in prompts/role-extra.toml; the legacy root
+// role-extra.toml is still read when the new path is absent, and the new path
+// wins when both exist.
+func TestRoleExtraPaths(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	paiDir := filepath.Join(dir, "pai")
+	if err := os.MkdirAll(filepath.Join(paiDir, "prompts"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(paiDir, "role-extra.toml"), []byte("[devops]\ntext = \"legacy\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LoadRoleExtra("devops"); err != nil || got != "legacy" {
+		t.Fatalf("legacy fallback = (%q, %v)", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(paiDir, "prompts", "role-extra.toml"), []byte("[devops]\ntext = \"new\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LoadRoleExtra("devops"); err != nil || got != "new" {
+		t.Fatalf("new path must win = (%q, %v)", got, err)
+	}
+	if got := RoleExtraPath(); got != filepath.Join(paiDir, "prompts", "role-extra.toml") {
+		t.Fatalf("RoleExtraPath = %q", got)
+	}
+}
+
 // A missing role-extra.toml yields no extra text rather than an error.
 func TestLoadRoleExtraMissingFile(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
