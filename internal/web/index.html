@@ -298,6 +298,21 @@
                             </form>
                         </section>
                     </dialog>
+                    <dialog id="head-panel" class="settings-card head-card" aria-labelledby="head-title">
+                        <header>
+                            <h2 id="head-title">System prompt</h2>
+                            <button id="close-head" type="button" title="Close" aria-label="Close the system prompt">✕</button>
+                        </header>
+                        <p class="settings-note">The head is sent before the history and the tail after it, on every request; a long conversation just hides it from the scroll view.</p>
+                        <section class="head-section">
+                            <div class="head-bar"><span>head</span><span id="head-size" class="muted"></span></div>
+                            <pre id="head-text" class="head-pre"></pre>
+                        </section>
+                        <section class="head-section">
+                            <div class="head-bar"><span>tail</span><span id="tail-size" class="muted"></span></div>
+                            <pre id="tail-text" class="head-pre"></pre>
+                        </section>
+                    </dialog>
                     <dialog id="queue-panel" class="settings-card" aria-labelledby="queue-title">
                         <header>
                             <h2 id="queue-title">Queued messages</h2>
@@ -316,6 +331,7 @@
                             <button id="ctx-bottom" type="button" title="Jump to the latest message" aria-label="Jump to the latest message" hidden>↓</button>
                             <button id="ctx-prev-essential" type="button" title="Jump to the previous essential card" aria-label="Jump to the previous essential card" hidden>★↑</button>
                             <button id="ctx-next-essential" type="button" title="Jump to the next essential card" aria-label="Jump to the next essential card" hidden>★↓</button>
+                            <button id="ctx-head" type="button" title="Show the system prompt (head and tail) without scrolling" aria-label="Show the system prompt">⤒ Prompt</button>
                             <button id="context-close" type="button" title="Close the inspector">✕ Close</button>
                         </header>
                         <div id="context-body"></div>

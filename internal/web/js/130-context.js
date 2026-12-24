@@ -12,6 +12,9 @@ let contextTimer = null;
 // The loaded window: cards is contiguous, offset is the index of its first card,
 // total is the transcript length. offset > 0 means older cards exist above it.
 let contextCards = [], contextOffset = 0, contextTotal = 0, contextBox = null, contextLoading = false;
+// The last view's head/tail, kept for the Head dialog so reading the frozen
+// prompt never needs scrolling to the top of a long transcript.
+let contextHead = '', contextTail = '';
 // The projection's estimated prompt size, primed even while the inspector is
 // closed: it is what the token line shows before a run reports real usage.
 let contextEstimate = null;
@@ -206,8 +209,31 @@ function contextWindowNode() {
   for (const card of contextCards) box.append(contextCard(card));
   return box;
 }
+// The head dialog shows the same head and tail the inspector renders at its
+// ends; the data is already in hand, so opening it costs no request.
+function paintHeadDialog() {
+  const head = $('head-text'), tail = $('tail-text');
+  if (!head || !tail) return;
+  head.textContent = contextHead;
+  tail.textContent = contextTail;
+  if ($('head-size')) $('head-size').textContent = byteSize(contextHead);
+  if ($('tail-size')) $('tail-size').textContent = byteSize(contextTail);
+}
+function applyHeadOpen(open) {
+  const dialog = $('head-panel');
+  if (!dialog) return;
+  if (open) { paintHeadDialog(); if (dialog.showModal) { if (dialog.open !== true) dialog.showModal(); } }
+  else if (dialog.close && dialog.open === true) dialog.close();
+}
+function wireHeadDialog() {
+  const dialog = $('head-panel');
+  if (!dialog) return;
+  dialog.onclick = event => { if (event.target === dialog) applyHeadOpen(false); };
+}
 function renderContext(view) {
   const cfg = view.config || {};
+  contextHead = view.head || '';
+  contextTail = view.tail || '';
   const cards = view.cards || [];
   const offset = Number(view.offset) || 0;
   contextCards = cards;
@@ -241,6 +267,7 @@ async function loadContext(full = true) {
   if (!selected) {
     $('context-meta').textContent = '';
     contextCards = []; contextOffset = 0; contextTotal = 0; contextBox = null; contextEstimate = null;
+    contextHead = ''; contextTail = '';
     paintTokens();
     controls();
     body.replaceChildren(text('p', 'Open a session to inspect its context.', 'ctx-config'));

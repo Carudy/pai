@@ -1470,6 +1470,18 @@ async function verifyContext() {
   p.run('$("context-body").scrollTop = 0; globalThis.calls.length = 0; onContextScroll()');
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(p.run('calls.length'), 0, 'the top of the transcript is not refetched');
+
+  // The system prompt dialog shows the same head/tail from any scroll position,
+  // with no extra request.
+  p.run("globalThis.calls.length = 0; renderContext({head:'H full head', tail:'T full tail', total:1, offset:0, cards:[], config:{}});");
+  assert.ok(!p.get('head-panel').open, 'the dialog starts closed');
+  p.run('applyHeadOpen(true)');
+  assert.equal(p.get('head-panel').open, true, 'View head opens the dialog');
+  assert.equal(p.get('head-text').textContent, 'H full head');
+  assert.equal(p.get('tail-text').textContent, 'T full tail');
+  assert.equal(p.run('calls.length'), 0, 'opening the head dialog costs no request');
+  p.run('applyHeadOpen(false)');
+  assert.ok(!p.get('head-panel').open, 'closing hides it');
 }
 
 // Logs is the CLI's audit stream, not the model's output: one timestamped line
