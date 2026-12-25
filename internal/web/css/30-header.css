@@ -549,15 +549,43 @@
     color: var(--muted);
 }
 
-/* A tool's reason explains the call, so it sits under the badge as a quiet aside
-   rather than in a labelled block with a rule of its own. */
-.tool-card .reason-text {
-    margin: 4px 0 0;
-    font-size: 13px;
+/* A tool card's first row: the tool badge (and status chip) then the model's
+   reason inline on the same row, so the "why" reads with the "what". */
+.tool-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+.tool-head .badge {
+    flex: 0 0 auto;
 }
 
-.tool-card .reason-text p {
+/* The inline reason rides on the badge/heading row after the emoji. Its leading
+   dash is decorative (CSS), and Markdown paragraphs collapse to one flow so a
+   one-line reason never takes a row of its own. */
+.reason-inline {
+    flex: 1 1 auto;
+    min-width: 0;
     margin: 0;
+    font-size: 13px;
+    font-weight: 400;
+    font-style: italic;
+    color: var(--muted);
+}
+.reason-inline::before {
+    content: "— ";
+}
+.reason-inline p {
+    display: inline;
+    margin: 0;
+}
+.turn-heading .reason-inline,
+.call-head .reason-inline {
+    font-size: 13px;
+}
+.call-head .reason-inline {
+    flex: 1 1 auto;
 }
 
 /* The one disclosure a tool result adds. A tool card is a step, not a page: it

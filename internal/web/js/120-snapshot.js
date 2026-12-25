@@ -105,7 +105,10 @@ function snapshot(s) {
     const tool = p.tool;
     let heading = '🔧 ' + (tool.Name || 'Tool') + (tool.Target ? ' · ' + tool.Target : '');
     if (tool.Dir) heading += ' (in ' + tool.Dir + ')';
-    $('pending').append(text('div', heading, 'confirmation-heading'));
+    const headingNode = text('div', heading, 'confirmation-heading');
+    // The model's reason rides the emoji row, before the command it explains.
+    if (tool.Reason) headingNode.append(text('span', ' — ' + tool.Reason, 'confirmation-reason'));
+    $('pending').append(headingNode);
     if (tool.Detail) {
       const shell = ['execute','remote'].includes(tool.Name);
       const segments = Array.isArray(tool.CommandSegments) && tool.CommandSegments.length ? tool.CommandSegments : null;
@@ -131,7 +134,6 @@ function snapshot(s) {
       $('pending').append(text('p', 'request body:', 'reason'));
       $('pending').append(text('pre', tool.Body, 'command-detail'));
     }
-    if (tool.Reason) $('pending').append(text('p', tool.Reason, 'reason'));
     if (tool.Diff) $('pending').append(diff(tool.Diff));
   }
   if (p.title) $('pending').append(text('p', p.title, 'prompt-question'));

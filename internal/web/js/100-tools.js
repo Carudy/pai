@@ -148,10 +148,21 @@ function callBody(node, toolname, value) {
   else if (['execute','remote'].includes(toolname) && typeof value === 'string') node.append(commandList(value));
   else payload(node, value);
 }
+// A reason is model prose like the payload, so it gets the same sanitized
+// Markdown rendering (and the same literal fallback) rather than plain text.
+// Inline: it rides on the badge/heading row after the emoji, so the "why" reads
+// with the "what" instead of taking a row of its own.
+function reasonInline(value) {
+  const node = completeProse(value);
+  node.className += ' reason-text reason-inline';
+  return node;
+}
 function response(node, data) {
   const tool = data.action === 'tool';
   const batch = tool && Array.isArray(data.calls) && data.calls.length > 0;
-  const badge = text('div', (tool ? (batch ? '⚙ ' + data.calls.length + ' calls' : (icons[data.toolname] || '📃') + ' ' + (data.toolname || 'Tool')) : ({done:'✅ Complete',ask:'🙋 Question',terminate:'🤚 Stopped',inform:'Report',yield:'Yield'}[data.action] || data.action)), data.action === 'done' ? 'badge complete' : 'badge');
+  // A batch is several tools in one step: a toolbox glyph, not a gear, and not a
+  // phone "call" glyph — these are tool calls.
+  const badge = text('div', (tool ? (batch ? '🧰 ' + data.calls.length + ' calls' : (icons[data.toolname] || '📃') + ' ' + (data.toolname || 'Tool')) : ({done:'✅ Complete',ask:'🙋 Question',terminate:'🤚 Stopped',inform:'Report',yield:'Yield'}[data.action] || data.action)), data.action === 'done' ? 'badge complete' : 'badge');
   // A tool's status chip sits on the badge line and is filled in when the result
   // arrives: one small fact next to the name, instead of a heading inside the body.
   if (tool && !batch) badge.append(text('span', '', 'tool-status'));
@@ -165,15 +176,17 @@ function response(node, data) {
     }
   }
   if (heading) heading.append(badge);
-  else node.append(badge);
+  let toolHead = null;
+  if (tool) {
+    toolHead = text('div', '', 'tool-head');
+    toolHead.append(badge);
+    node.append(toolHead);
+  }
+  const topReason = data.reason ? String(data.reason).trim() : '';
   if (data.reason) {
-    // The reason is model prose like the payload, so it gets the same sanitized
-    // Markdown rendering (and the same literal fallback) rather than plain text.
-    // A tool card shows it as a one-line aside under the badge — it explains the
-    // call, so it belongs with the call, not above a rule of its own.
-    const reason = completeProse(data.reason); reason.className += ' reason-text';
-    if (tool) node.append(reason);
-    else node.append(text('div', 'Reason', 'field-label'), reason, text('hr', '', 'response-divider'));
+    const reason = reasonInline(data.reason);
+    if (tool) toolHead.append(reason);
+    else { heading.append(reason); node.append(text('hr', '', 'response-divider')); }
   }
   if (batch) {
     // One block per call, in the order they ran, so the result that follows can be
@@ -182,16 +195,16 @@ function response(node, data) {
     node.className += ' tool-card';
     data.calls.forEach((call, i) => {
       const item = text('div', '', 'call-item');
-      const head = text('div', (icons[call.toolname] || '📃') + ' ' + (call.toolname || 'Tool'), 'call-head');
+      const head = text('div', '', 'call-head');
+      head.append(text('span', (icons[call.toolname] || '📃') + ' ' + (call.toolname || 'Tool'), 'call-name'));
       head.append(text('span', '', 'tool-status call-status'));
+      // The reply-level reason already rides the card's top row. A call's own
+      // reason appears on its row; one inherited from the reply is not repeated
+      // under every call.
+      const why = call.reason ? String(call.reason).trim() : '';
+      if (why && why !== topReason) head.append(reasonInline(why));
       head.append(text('span', String(i + 1) + '/' + data.calls.length, 'call-index'));
       item.append(head);
-      // A call without a reason of its own inherits the reply's; the server does
-      // the same, but a live event or an older stored turn can still arrive with
-      // an empty per-call reason, so the card fills it too rather than showing a
-      // blank line under the call.
-      const why = call.reason || data.reason;
-      if (why) { const prose = completeProse(why); prose.className += ' reason-text'; item.append(prose); }
       callBody(item, call.toolname, call.payload);
       node.append(item);
     });
@@ -289,7 +302,7 @@ function renderTurns(turns) {
       if (queue.length) { target = queue.shift(); toolCard = target.card; }
       if (!toolCard) {
         toolCard = text('article', '', 'turn assistant tool-card');
-        const head = text('div', '⚙ Tool result', 'badge');
+        const head = text('div', '🧰 Tool result', 'badge');
         head.append(text('span', '', 'tool-status'));
         toolCard.append(head);
         stampTime(toolCard, turn.At);

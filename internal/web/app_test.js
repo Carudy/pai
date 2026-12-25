@@ -607,6 +607,12 @@ batched.run('renderTurns(' + JSON.stringify([
 const batchCard = batched.get('history').children[0];
 assert.equal(batched.get('history').children.length, 1, 'a batch is one card');
 assert.match(batchCard.textContent, /2 calls/, 'the badge states the batch size');
+assert.match(descendants(batchCard).find(n => /\bbadge\b/.test(n.className)).textContent, /^🧰 2 calls$/, 'a batch is a toolbox glyph, not a phone call');
+// The reply's reason rides the card's first row beside the badge; an inherited
+// reason is not repeated inside every call block.
+const topRow = descendants(batchCard).find(n => /\btool-head\b/.test(n.className));
+assert.ok(topRow && descendants(topRow).some(n => /\breason-inline\b/.test(n.className) && /read the two files/.test(n.textContent)), 'the reason shares the badge row');
+assert.equal(descendants(batchCard).filter(n => /\breason-inline\b/.test(n.className)).length, 1, 'an inherited reason is shown once');
 const blocks = descendants(batchCard).filter(n => /\bcall-item\b/.test(n.className));
 assert.equal(blocks.length, 2, 'one block per call');
 assert.match(blocks[0].textContent, /response\.go/, 'the first block names its own target');
@@ -623,6 +629,14 @@ single.run('renderTurns(' + JSON.stringify([
 ]) + ')');
 assert.equal(descendants(single.get('history')).filter(n => /\bcall-item\b/.test(n.className)).length, 0, 'a single call is not wrapped in a batch block');
 assert.match(single.get('history').textContent, /read/, 'and still shows its tool name');
+// A single tool card with a reason keeps the reason on the badge row, not below it.
+const withReason = browser();
+withReason.run('renderTurns(' + JSON.stringify([
+  historyTurn({Role:'assistant', Kind:'output', Content:JSON.stringify({action:'tool', toolname:'execute', payload:'echo ok', reason:'check the shell still answers'})}),
+]) + ')');
+const reasonHead = descendants(withReason.get('history')).find(n => /\btool-head\b/.test(n.className));
+assert.ok(reasonHead && descendants(reasonHead).some(n => /\breason-inline\b/.test(n.className) && /check the shell/.test(n.textContent)), 'a tool reason rides the badge row');
+assert.ok(!descendants(withReason.get('history')).some(n => n.className === 'badge' && n.textContent === 'Reason'), 'no separate Reason label');
 
 // A multi-file edit result is one card: the chip states how many files and how many
 // replacements, and the per-file blocks (each with its own path and changed region)

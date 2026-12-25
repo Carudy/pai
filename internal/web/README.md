@@ -589,7 +589,7 @@ working directory; those are gone. `dir` is now a muted `in /path` caption above
 the command, an edit's `old_string`/`new_string` render as one patch (removed lines
 then added), and a `write` folds its content into one `Content` disclosure.
 
-A **batch** reply (`calls`) is still one card: the badge says `⚙ N calls` and each
+A **batch** reply (`calls`) is still one card: the badge says `🧰 N calls` and each
 call gets its own block — its own name, its own status chip, its own `Output` — so
 a run of results reads against the calls that produced them. `attachToolOutput`
 takes the block a result belongs to, and a single call is simply a one-block

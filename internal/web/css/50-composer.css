@@ -336,6 +336,13 @@
     white-space: pre-wrap;
 }
 
+/* The model's reason rides inline on the confirmation heading row. */
+.confirmation-reason {
+    font-weight: 400;
+    font-style: italic;
+    color: var(--muted);
+}
+
 /* The programs a command confirmation would trust, above the trust buttons. */
 .untrusted-names {
     color: var(--red);
