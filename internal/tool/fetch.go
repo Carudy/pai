@@ -106,7 +106,13 @@ func FetchPage(ctx context.Context, req FetchRequest) (*FetchResult, error) {
 		return nil, err
 	}
 
-	client := &http.Client{Transport: netproxy.CloneTransport()}
+	transport := netproxy.CloneTransport()
+	// The pre-flight lookup and the connection's own lookup are two DNS queries, so
+	// a rebinding answer could pass the first check and dial a private address on
+	// the second. The dialer is the authority: it resolves once and connects only
+	// to an address this check approved (TLS still verifies the URL's hostname).
+	transport.DialContext = fetchDialContext()
+	client := &http.Client{Transport: transport}
 	// Every hop is checked again: a public page must not redirect the tool into a
 	// private network (a redirect to an ftp URL is refused the same way).
 	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
@@ -273,6 +279,54 @@ func isPublicFetchIP(ip net.IP) bool {
 		}
 	}
 	return true
+}
+
+// fetchDialContext returns a dialer that re-checks every resolved address just
+// before connecting. A configured HTTP proxy is exempt (it is this host's own
+// hop, not the target), and PAI_FETCH_ALLOW_PRIVATE=1 is the test override.
+func fetchDialContext() func(ctx context.Context, network, addr string) (net.Conn, error) {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	proxyHost := fetchProxyHost()
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		if os.Getenv("PAI_FETCH_ALLOW_PRIVATE") == "1" || (proxyHost != "" && strings.EqualFold(host, proxyHost)) {
+			return dialer.DialContext(ctx, network, addr)
+		}
+		addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		var chosen net.IP
+		for _, a := range addrs {
+			if isPublicFetchIP(a.IP) {
+				chosen = a.IP
+				break
+			}
+		}
+		if chosen == nil {
+			return nil, fmt.Errorf("refusing private address %s", host)
+		}
+		return dialer.DialContext(ctx, network, net.JoinHostPort(chosen.String(), port))
+	}
+}
+
+// fetchProxyHost names the hop a configured proxy would take, so the dialer does
+// not mistake the proxy's own address for the target.
+func fetchProxyHost() string {
+	if p := netproxy.Proxy(); p != nil {
+		return p.Hostname()
+	}
+	for _, key := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"} {
+		if raw := strings.TrimSpace(os.Getenv(key)); raw != "" {
+			if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
+				return u.Hostname()
+			}
+		}
+	}
+	return ""
 }
 
 // decodeFetchBody honors the Content-Type charset and sniffs otherwise. Unknown
