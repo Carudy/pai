@@ -2,7 +2,7 @@
 # <data dir>/docs (default ~/.local/share/pai/docs) so `read` can open them and
 # a user can annotate them; `pai docs sync` refreshes from the matching release.
 # version must equal internal/core Version.
-version = "v0.9.12"
+version = "v0.10.0"
 
 [[doc]]
 name = "concepts"
