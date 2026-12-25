@@ -518,13 +518,28 @@
     color: var(--red);
 }
 
-/* A batch reply is one card with a block per call, in the order they ran. The
-   blocks are separated by a hairline rather than a gap so the card still reads as
-   one step, and each block carries its own status chip and Output. */
+/* A batch reply is one card with a block per call, in the order they ran. A
+   hairline and breathing room keep the blocks apart; the card still reads as one
+   step, and each block carries its own status chip and Output. */
 .call-item + .call-item {
-    margin-top: 10px;
-    padding-top: 10px;
+    margin-top: 14px;
+    padding-top: 14px;
     border-top: 1px solid var(--border);
+}
+
+/* The batch badge row and the first call below it were touching: give the body
+   real space under the header, for both single tool cards and batches. */
+.tool-card > .tool-head {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+}
+.tool-card > .badge {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--border);
 }
 
 .call-head {

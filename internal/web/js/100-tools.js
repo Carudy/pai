@@ -160,9 +160,9 @@ function reasonInline(value) {
 function response(node, data) {
   const tool = data.action === 'tool';
   const batch = tool && Array.isArray(data.calls) && data.calls.length > 0;
-  // A batch is several tools in one step: a toolbox glyph, not a gear, and not a
-  // phone "call" glyph — these are tool calls.
-  const badge = text('div', (tool ? (batch ? '🧰 ' + data.calls.length + ' calls' : (icons[data.toolname] || '📃') + ' ' + (data.toolname || 'Tool')) : ({done:'✅ Complete',ask:'🙋 Question',terminate:'🤚 Stopped',inform:'Report',yield:'Yield'}[data.action] || data.action)), data.action === 'done' ? 'badge complete' : 'badge');
+  // A batch is several tools in one step: a package/box glyph. It used to be a gear
+  // (looked like settings) and the toolbox 🧰 read too loud in red on some platforms.
+  const badge = text('div', (tool ? (batch ? '📦 ' + data.calls.length + ' calls' : (icons[data.toolname] || '📃') + ' ' + (data.toolname || 'Tool')) : ({done:'✅ Complete',ask:'🙋 Question',terminate:'🤚 Stopped',inform:'Report',yield:'Yield'}[data.action] || data.action)), data.action === 'done' ? 'badge complete' : 'badge');
   // A tool's status chip sits on the badge line and is filled in when the result
   // arrives: one small fact next to the name, instead of a heading inside the body.
   if (tool && !batch) badge.append(text('span', '', 'tool-status'));
@@ -324,7 +324,7 @@ function renderTurns(turns) {
       if (queue.length) { target = queue.shift(); toolCard = target.card; }
       if (!toolCard) {
         toolCard = text('article', '', 'turn assistant tool-card');
-        const head = text('div', '🧰 Tool result', 'badge');
+        const head = text('div', '📦 Tool result', 'badge');
         head.append(text('span', '', 'tool-status'));
         toolCard.append(head);
         stampTime(toolCard, turn.At);

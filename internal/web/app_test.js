@@ -607,7 +607,7 @@ batched.run('renderTurns(' + JSON.stringify([
 const batchCard = batched.get('history').children[0];
 assert.equal(batched.get('history').children.length, 1, 'a batch is one card');
 assert.match(batchCard.textContent, /2 calls/, 'the badge states the batch size');
-assert.match(descendants(batchCard).find(n => /\bbadge\b/.test(n.className)).textContent, /^🧰 2 calls$/, 'a batch is a toolbox glyph, not a phone call');
+assert.match(descendants(batchCard).find(n => /\bbadge\b/.test(n.className)).textContent, /^📦 2 calls$/, 'a batch is a toolbox glyph, not a phone call');
 // The reply's reason rides the card's first row beside the badge; an inherited
 // reason is not repeated inside every call block.
 const topRow = descendants(batchCard).find(n => /\btool-head\b/.test(n.className));
