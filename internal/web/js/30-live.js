@@ -29,7 +29,7 @@ function paintToolTime() {
   if (!node) return;
   const ms = currentToolMs();
   node.hidden = !(toolCalls > 0 || toolActiveSince !== null);
-  node.textContent = node.hidden ? '' : '⏱ ' + toolTimeText(ms);
+  node.textContent = node.hidden ? '' : '⏱ ' + toolTimeText(ms) + (toolCalls > 0 ? ' · ' + toolCalls : '');
   node.title = 'Tool time in this run: ' + toolCalls + ' call' + (toolCalls === 1 ? '' : 's') + ', ' + toolTimeText(ms) + ' total. Waiting on your approval is not counted.';
 }
 function resetToolTime() { toolMs = 0; toolCalls = 0; toolActiveSince = null; paintToolTime(); }

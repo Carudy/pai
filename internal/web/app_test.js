@@ -141,21 +141,21 @@ assert.equal(progress.timers(), 1, 'repeated snapshots keep the single tick');
 // snapshots so it keeps moving while a tool runs.
 progress.run("snapshot({state:'busy',phase:'tool',queued:0,tool_ms:2000,tool_calls:1,active_tool:{Name:'execute',Detail:'secret command'}})");
 assert.equal(progress.get('tool-time').hidden, false, 'the tool time appears once a tool held the step');
-assert.equal(progress.get('tool-time').textContent, '⏱ 2s');
+assert.equal(progress.get('tool-time').textContent, '⏱ 2s · 1', 'time and call count');
 assert.match(progress.get('tool-time').title, /1 call, 2s total/);
 assert.ok(!progress.get('tool-time').title.includes('secret'));
 progress.tick(3000);
-assert.equal(progress.get('tool-time').textContent, '⏱ 5s', 'the browser interpolates a running tool');
+assert.equal(progress.get('tool-time').textContent, '⏱ 5s · 1', 'the browser interpolates a running tool');
 progress.run("snapshot({state:'busy',phase:'waiting_model',queued:0,tool_ms:5000,tool_calls:1})");
-assert.equal(progress.get('tool-time').textContent, '⏱ 5s', 'a reported figure replaces the interpolation');
+assert.equal(progress.get('tool-time').textContent, '⏱ 5s · 1', 'a reported figure replaces the interpolation');
 progress.run("snapshot({state:'awaiting',queued:0,tool_ms:5000,tool_calls:1})");
-assert.equal(progress.get('tool-time').textContent, '⏱ 5s', 'the cumulative figure outlives the phase');
+assert.equal(progress.get('tool-time').textContent, '⏱ 5s · 1', 'the cumulative figure outlives the phase');
 assert.equal(progress.timers(), 0, 'an idle session stops ticking');
 progress.run("snapshot({state:'busy',queued:0})");
 assert.equal(progress.get('tool-time').hidden, true, 'a fresh worker runtime reports no tool time');
 // A prompt is the reader's turn: no spin, no tick, and it does not bill the wait.
 progress.run("snapshot({state:'busy',phase:'tool',queued:0,tool_ms:5000,tool_calls:1,active_tool:{Name:'execute'},pending:{id:'p',kind:'confirm'}})");
-assert.equal(progress.get('tool-time').textContent, '⏱ 5s', 'the wait on the reader does not advance the tool clock');
+assert.equal(progress.get('tool-time').textContent, '⏱ 5s · 1', 'the wait on the reader does not advance the tool clock');
 assert.equal(progress.get('state-icon').textContent, '🙋');
 assert.equal(progress.get('state-icon').className.includes('busy-indicator'), false, 'a prompt never spins');
 assert.equal(progress.get('state').textContent, 'Waiting for approval');

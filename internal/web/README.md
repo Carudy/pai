@@ -131,7 +131,7 @@ on the reader, and the state's own still glyph when nothing is running (💤 idl
 icon said the same thing twice. A prompt stops the spinner and the tick.
 
 Tool time is the host's cumulative wall clock for tools in this worker runtime
-(`⏱ 2m 14s`), reported in the snapshot as `tool_ms` / `tool_calls` and interpolated
+(`⏱ 2m 14s · 12`: time, then calls), reported in the snapshot as `tool_ms` / `tool_calls` and interpolated
 by the browser between snapshots while a tool runs. It survives phases — the time
 spent waiting on the model does not reset it — and a confirmation waiting on the
 reader is not billed to it: only the host knows how long the machine worked. The
