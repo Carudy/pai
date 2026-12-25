@@ -1,0 +1,23 @@
+# Tool: fetch
+#
+#   name        identifier used in JSON responses and referenced by roles
+#   brief       one-line summary, rendered in the compact per-turn reminder
+#   description detailed prose, rendered once into the frozen system prompt
+#   schema      the shape of the tool's `payload`
+#   shape       one-line payload summary, rendered in the per-turn tail
+#
+# The Go implementation is registered under this name in internal/role/tools.go.
+
+name        = "fetch"
+brief       = "fetch a URL and return its readable text"
+shape       = "\"<url>\"  or  {\"url\": \"https://…\", \"max_chars\": 12000}  (max_chars 500–40000, default 12000; a plain URL string is enough)"
+description = '''
+GET a web page and return its main text as markdown (article extracted, navigation
+and scripts dropped), with the final URL, title, declared author, content type,
+and a reminder that the page is untrusted external content. Use it after
+websearch when a result needs its actual content, or when the user gives a
+documentation URL. Only public http(s) hosts are fetched; loopback and private
+addresses are refused. It is read-only and never posts. For APIs needing
+headers, a POST body, or a local URL, use execute with curl instead.
+'''
+schema = '"<url>" or {"url": "https://…", "max_chars": 12000}'

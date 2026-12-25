@@ -1,7 +1,7 @@
 name        = "diagram"
 description = "Diagrams and charts for papers, proposals, and engineering documents"
 
-tools = ["read", "write", "edit", "execute", "websearch"]
+tools = ["read", "write", "edit", "execute", "websearch", "fetch"]
 context_files = ["AGENTS.md", "pai-diagram.md"]
 
 intro = '''

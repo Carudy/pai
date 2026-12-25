@@ -197,6 +197,8 @@ per finished call, so a slow session can be told apart from a slow model.
   ```
   execute      "df -h"
                or {"cmd": "df -h", "dir": "/var/log"}
+  websearch    "nginx 429 config"  or {"query": ..., "max_results": ..., "depth": ...}
+  fetch        "https://example.com"  or {"url": ..., "max_chars": ...}
   papersearch  {"source":..., "query":..., "limit":..., "year_from":..., "year_to":..., "sort":..., "match":..., "offset":...}
   mail         {"to":..., "text":...}
   task_add     {"title":..., "detail":..., "priority":...}

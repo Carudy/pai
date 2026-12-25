@@ -16,7 +16,7 @@ function toolObservation(content) {
   // `execute` and `exec` are both in the wild: the tool's name and the name in its
   // observation header drifted between builds, and an older transcript must still
   // render as a card rather than fall back to raw text.
-  const m = /^\[(exec|execute|read|edit|write|remote|mail|tool|websearch|papersearch)(?: result| skipped|error)?\]\s*:?\s*(.*)$/i.exec(head);
+  const m = /^\[(exec|execute|read|edit|write|remote|mail|tool|websearch|fetch|papersearch)(?: result| skipped| error)?\]\s*:?\s*(.*)$/i.exec(head);
   if (!m) return {chip: '', body: text, ok: true};
   const kind = m[1].toLowerCase();
   const status = m[2].trim();
@@ -62,8 +62,17 @@ function toolObservation(content) {
     // "[tool error]\nTOOL: x\nERROR: y": the error line is the whole story.
     chip = fields.ERROR ? 'error' : (head.replace(/^\[/, '').replace(/\].*/, '') || 'error');
     good = false;
+  } else if (kind === 'fetch') {
+    // Fetch errors are observations ("[fetch error]"): a chip saying so, not a
+    // successful result with an empty body.
+    if (/\berror\b/i.test(head) || fields.ERROR) { chip = 'error'; good = false; }
+    else if (fields.TYPE) chip = fields.TYPE.split('·')[0].trim();
+    else chip = 'fetched';
   }
-  const cleaned = joined.replace(/^\n+/, '').replace(/\n+$/, '');
+  let cleaned = joined.replace(/^\n+/, '').replace(/\n+$/, '');
+  // An error observation's whole story is its ERROR/FIELDS lines: when the field
+  // scan consumed them all, show the remainder instead of hiding the reason.
+  if (!cleaned && (kind === 'tool' || kind === 'fetch') && /\berror\b/i.test(head)) cleaned = rest.trim();
   return {chip, body: cleaned, ok: good, fields};
 }
 

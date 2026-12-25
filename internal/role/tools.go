@@ -165,6 +165,7 @@ var toolHandlers = map[string]toolHandler{
 	"execute":     runExecute,
 	"remote":      runRemote,
 	"websearch":   runWebsearch,
+	"fetch":       runFetch,
 	"papersearch": runPapersearch,
 	"mail":        runMail,
 	"remote_mail": runRemoteMail,
@@ -548,6 +549,33 @@ func runWebsearch(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reas
 	observation := fmt.Sprintf("SEARCH QUERY: %s\nRESULTS:\n%s",
 		req.Query, searchTruncate(cfg).Apply(sr.Format()))
 	return "[search result]\n" + observation, nil
+}
+
+// runFetch GETs a public web page and returns its readable text. Failures are
+// observations, not loop errors, so the model can try another URL.
+func runFetch(ctx context.Context, cfg *config.UserConfig, rt *Runtime, reason string, payload json.RawMessage) (string, error) {
+	req, err := tool.DecodeFetchRequest(payload)
+	if err != nil {
+		return "", fmt.Errorf("fetch payload: %w", err)
+	}
+
+	rt.Observer.ToolCall(core.ToolCall{
+		Name:   "fetch",
+		Target: req.URL,
+		Reason: reason,
+	})
+	res, err := tool.FetchPage(ctx, req)
+	if err != nil {
+		rt.Observer.ToolResult(core.ToolResult{Message: fmt.Sprintf("Fetch failed: %v", err)})
+		return fmt.Sprintf("[fetch error]\nURL: %s\nERROR: %v", req.URL, err), nil
+	}
+
+	message := fmt.Sprintf("Fetched %s", res.FinalURL)
+	if res.Title != "" {
+		message += " (" + res.Title + ")"
+	}
+	rt.Observer.ToolResult(core.ToolResult{OK: true, Message: message})
+	return "[fetch result]\n" + res.Format(), nil
 }
 
 // Paper metadata stays in complete records rather than using command-style

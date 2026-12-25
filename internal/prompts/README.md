@@ -50,8 +50,10 @@ go test ./internal/chat ./internal/role
 
 A user tool is a TOML file in `~/.config/pai/tools/<name>.toml`. The filename is
 its identity; a `name` field may be present but must match. Built-in names are
-reserved, collisions are a load error, and a role still has to list the tool
-before the model can call it.
+reserved: a user/project file with a built-in's name is ignored (the built-in
+wins, so a stale custom copy left after a tool was promoted cannot break
+tool resolution), and a role still has to list the tool before the model can
+call it.
 
 ```toml
 name  = "run_eval"

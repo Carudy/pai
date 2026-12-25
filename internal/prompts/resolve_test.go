@@ -134,6 +134,9 @@ func TestResolveDedupesRepeatedNames(t *testing.T) {
 	}
 }
 
+// A user tool left behind with a built-in's name is ignored rather than
+// breaking every role's resolution: the built-in wins, and the stale file does
+// not shadow it.
 func TestUserToolCannotShadowBuiltin(t *testing.T) {
 	dir := userToolsDir(t)
 	writeTool(t, dir, "execute", `
@@ -144,9 +147,13 @@ description = "shadow"
 [cli]
 command = "echo"
 `)
-	_, err := ResolveTools(ResolveOptions{RoleTools: []string{"execute"}})
-	if err == nil || !strings.Contains(err.Error(), "shadows") {
+	set, err := ResolveTools(ResolveOptions{RoleTools: []string{"execute"}})
+	if err != nil {
 		t.Fatalf("err = %v", err)
+	}
+	tool, ok := set.Get("execute")
+	if !ok || tool.Layer != LayerBuiltin || tool.Brief == "shadow" {
+		t.Fatalf("execute resolved to %+v, want the built-in", tool)
 	}
 }
 
@@ -259,9 +266,12 @@ func TestProjectToolCollisions(t *testing.T) {
 			t.Fatal(err)
 		}
 		writeTool(t, toolsDir, "execute", strings.Replace(demoCLI, `name        = "demo"`, `name        = "execute"`, 1))
-		_, err := ResolveTools(ResolveOptions{RoleTools: []string{"read"}, Workspace: workspace, TrustedProjects: []string{root}})
-		if err == nil || !strings.Contains(err.Error(), "shadows") {
+		set, err := ResolveTools(ResolveOptions{RoleTools: []string{"execute"}, Workspace: workspace, TrustedProjects: []string{root}})
+		if err != nil {
 			t.Fatalf("err = %v", err)
+		}
+		if tool, ok := set.Get("execute"); !ok || tool.Layer != LayerBuiltin {
+			t.Fatalf("execute resolved to %+v, want the built-in", tool)
 		}
 	})
 	t.Run("user", func(t *testing.T) {

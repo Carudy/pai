@@ -24,8 +24,9 @@ naming e.g. `AGENTS.md` folds a repo instruction file into the prompt head.
 Drop `~/.config/pai/tools/<name>.toml`. A custom tool has a `kind` (`cli` runs a
 command per call, `http` makes a request), a `description`, typed parameters,
 and the command/endpoint. `pai tool list`, `pai tool show <name>`, and
-`pai tool check <name>` inspect and validate one. A custom tool cannot shadow a
-built-in name.
+`pai tool check <name>` inspect and validate one. A custom tool with a built-in's name is ignored —
+the built-in wins — so a stale copy left behind after a tool was promoted to
+built-in cannot break tool loading.
 
 A project can carry its own tools in `.pai/tools/` inside the workspace; they
 load only when that workspace is listed in `trusted_projects`, and their names

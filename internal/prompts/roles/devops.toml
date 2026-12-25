@@ -15,7 +15,7 @@ description = "Autonomous reason–act–observe loop for multi-step sysadmin ta
 # group, because only a grouped session knows who its peers are. Declaring it here
 # charged every solo devops session ~1.2 KB of head and a tail line per turn for a
 # tool that could only reach a peer the prompt never named.
-tools = ["read", "edit", "write", "execute", "remote", "websearch"]
+tools = ["read", "edit", "write", "execute", "remote", "websearch", "fetch"]
 
 intro = '''
 You are a senior DevOps engineer.

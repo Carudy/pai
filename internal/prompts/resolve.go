@@ -331,7 +331,7 @@ func ProjectToolNames(workspace string, trustedProjects []string) ([]string, err
 }
 
 // resolveOne prefers a built-in definition, then a user/project definition.
-// User and project tools with a built-in name are rejected while loading, so
+// User and project tools with a built-in name are ignored while loading, so
 // this order cannot shadow one.
 func resolveOne(name string, defs map[string]ResolvedTool) (ResolvedTool, error) {
 	if isBuiltinTool(name) {
@@ -473,7 +473,10 @@ func loadToolDir(dir string, layer ToolLayer, rejectSymlinks bool) (map[string]R
 			return nil, err
 		}
 		if isBuiltinTool(t.Name) {
-			return nil, fmt.Errorf("%s tool %q (%s) shadows a built-in name", layer, t.Name, path)
+			// A built-in name wins: a custom definition left in place after the
+			// tool was promoted to built-in is ignored here instead of breaking
+			// every role's tool resolution.
+			continue
 		}
 		if _, seen := out[t.Name]; seen {
 			return nil, fmt.Errorf("duplicate %s tool %q (second definition at %s)", layer, t.Name, path)

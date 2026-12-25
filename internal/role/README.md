@@ -97,6 +97,7 @@ Autonomous reason→act→observe loop for multi-step sysadmin tasks. Tools:
 - **edit** — Replace exact text in a file, with a diff to approve
 - **write** — Create a new file (never overwrites) without a shell here-doc
 - **websearch** — Search the web for current information (config `tavily_api_key` or `TAVILY_API_KEY` env)
+- **fetch** — GET a public web page and return its readable text as Markdown (built-in; replaced the custom Python tool)
 - **mail** — Send a short message to another resident session (queued durably; it never grants trust, and a reply chain stops after 6 hops)
 
 
@@ -140,6 +141,7 @@ Helps read, write, refactor, and test code in the current repository. Tools:
 - **edit** — Replace exact text in a file, reviewed as a diff before it is written
 - **write** — Create a new file from data, not a shell here-doc (never overwrites)
 - **websearch** — Look up libraries, APIs, and error messages
+- **fetch** — Read a page a search result points at (article extracted as Markdown)
 
 It deliberately has no **remote** tool: a role's tool list is its capability
 boundary, not just a prompt hint.
@@ -157,7 +159,7 @@ pai -r coder "why does the build fail, and fix it"
 
 Drafts, polishes, restructures, and debugs manuscripts while preserving scientific
 meaning, equations, labels, citation keys, and existing project conventions.
-Tools: **read**, **edit**, **write**, **execute**, **websearch**, **papersearch**;
+Tools: **read**, **edit**, **write**, **execute**, **websearch**, **fetch**, **papersearch**;
 no remote execution. It reads project instructions from `AGENTS.md`.
 
 ```bash
@@ -178,7 +180,7 @@ it out of the roles directory or rename it without the `.toml` extension.
 ### `diagram` — Diagrams and charts
 
 Produces figures for papers, proposals, and engineering documents. Tools:
-**read**, **write**, **edit**, **execute**, **websearch**.
+**read**, **write**, **edit**, **execute**, **websearch**, **fetch**.
 
 It probes the toolchain before committing to one (`d2`, `mmdc`, Graphviz, SVG,
 HTML, TikZ) and prefers whatever the project already uses. It delivers the source
@@ -193,7 +195,7 @@ pai -r diagram "draw the data flow of this pipeline as TikZ for the paper"
 ### `doc` — Word, PDF, and office documents
 
 Edits `.doc`/`.docx`/`.pdf` and converts between them. Tools: **read**,
-**write**, **edit**, **execute**, **websearch**.
+**write**, **edit**, **execute**, **websearch**, **fetch**.
 
 It runs Python through `uv` — never a bare `python`/`pip` — and the intro records
 the host's actual toolchain (qpdf, poppler, Ghostscript, pandoc, WPS) so the model
@@ -210,7 +212,7 @@ pai -r doc "add page numbers to this PDF without moving the text"
 ### `proposal` — 科研本子
 
 Writes and polishes grant proposals (NSFC and similar). Tools: **read**,
-**write**, **edit**, **execute**, **websearch**, **papersearch**.
+**write**, **edit**, **execute**, **websearch**, **fetch**, **papersearch**.
 
 The intro is the domain knowledge, not tool mechanics: what a title must do, the six
 questions a proposal has to answer, what each section establishes, and why the
@@ -309,8 +311,8 @@ Then run it with `pai -r writer`. A user role with the same name as a built-in
 one **overrides** it — handy for retuning `devops` without editing the source.
 
 `tools` may only reference built-in tools (`execute`, `remote`, `websearch`,
-`papersearch`, `mail`, `task_add`, `task_claim`, `task_update`, `task_list`,
-`read`, `edit`, `write`): tool *implementations* live in Go, so new tools require
+`fetch`, `papersearch`, `mail`, `task_add`, `task_claim`, `task_update`,
+`task_list`, `read`, `edit`, `write`): tool *implementations* live in Go, so new tools require
 code — new roles do not. The `task_*` tools and `mail` are added automatically to
 a session that joined a group, so a role does not need to list them.
 

@@ -1,7 +1,7 @@
 name        = "doc"
 description = "Word, PDF, and office documents: editing, page numbers, fonts"
 
-tools = ["read", "write", "edit", "execute", "websearch"]
+tools = ["read", "write", "edit", "execute", "websearch", "fetch"]
 context_files = ["AGENTS.md"]
 
 intro = '''

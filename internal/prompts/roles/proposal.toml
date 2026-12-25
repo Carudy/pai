@@ -1,7 +1,7 @@
 name        = "proposal"
 description = "科研本子（NSFC 等）的撰写、润色与修改"
 
-tools = ["read", "write", "edit", "execute", "websearch", "papersearch"]
+tools = ["read", "write", "edit", "execute", "websearch", "fetch", "papersearch"]
 context_files = ["AGENTS.md"]
 
 intro = '''

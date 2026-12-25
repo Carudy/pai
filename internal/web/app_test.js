@@ -566,6 +566,19 @@ for (const card of outcomeCards) {
   assert.ok(!descendants(card).some(n => n.tag === 'summary' && n.textContent === 'Result'), 'the old Result heading is gone');
 }
 assert.match(outcomeCards[0].textContent, /package main/, 'the stored output is the Output body');
+// fetch: the content type is the chip; an error observation is marked failed.
+const fetched = browser();
+fetched.run('renderTurns(' + JSON.stringify([
+  call('fetch', 'https://example.com/doc'), result('[fetch result]\nURL: https://example.com/doc\nTITLE: Doc\nTYPE: text/html; charset=utf-8\nNOTE: UNTRUSTED EXTERNAL CONTENT\n\n# Body'),
+  call('fetch', 'http://127.0.0.1/'), result('[fetch error]\nURL: http://127.0.0.1/\nERROR: refusing private address 127.0.0.1'),
+]) + ')');
+const fetchCards = [...fetched.get('history').children];
+assert.equal(chipOf(fetchCards[0]), 'text/html; charset=utf-8', 'fetch chip is the content type');
+assert.ok(!/\bfailed\b/.test(descendants(fetchCards[0]).find(n => /\btool-status\b/.test(n.className)).className));
+assert.match(fetchCards[0].textContent, /Body/, 'the extracted article is the Output');
+assert.equal(chipOf(fetchCards[1]), 'error', 'a fetch error is a chip, not a success');
+assert.ok(/\bfailed\b/.test(descendants(fetchCards[1]).find(n => /\btool-status\b/.test(n.className)).className), 'fetch error chip is marked failed');
+assert.match(fetchCards[1].textContent, /private address/, 'the reason is kept in the body');
 assert.match(outcomeCards[2].textContent, /boom/, 'a failed command keeps its output');
 assert.equal(descendants(outcomeCards[1]).filter(n => n.tag === 'summary' && n.textContent === 'Output').length, 0, 'an edit result with no body adds no empty disclosure');
 

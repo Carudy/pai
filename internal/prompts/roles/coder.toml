@@ -7,7 +7,7 @@
 name        = "coder"
 description = "Software-engineering assistant for reading, writing, and testing code"
 
-tools = ["read", "edit", "write", "execute", "websearch"]
+tools = ["read", "edit", "write", "execute", "websearch", "fetch"]
 
 context_files = ["AGENTS.md"]
 
