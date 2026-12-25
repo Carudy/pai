@@ -160,11 +160,25 @@
     color: var(--muted);
 }
 
+/* The heading row's corner actions. They sit on the heading row's right edge
+   rather than absolutely over the card, so the inline reason wraps inside the
+   heading instead of slipping under a pill. */
+.turn-actions,
+.turn-actions-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    flex: 0 0 auto;
+}
+
+.turn-actions-row {
+    justify-content: flex-end;
+    margin-bottom: 8px;
+}
+
 /* Rewind control on a user turn: quiet until the card is hovered or focused. */
 .rewind {
-    position: absolute;
-    top: 8px;
-    right: 10px;
     padding: 2px 8px;
     font-size: 11px;
     line-height: 1.5;
@@ -307,9 +321,6 @@
 
 /* Essential toggle: a quiet pill at a turn's top-right, lit when marked. */
 .essential-toggle {
-    position: absolute;
-    top: 8px;
-    right: 10px;
     padding: 2px 8px;
     font-size: 11px;
     line-height: 1.5;
@@ -341,8 +352,6 @@
 /* Retry-from-here on an assistant reply (or a user instruction's answer): the
    same quiet pill family as the essential toggle, offset past it. */
 .retry-btn {
-    position: absolute;
-    top: 8px;
     padding: 2px 8px;
     font-size: 11px;
     line-height: 1.5;

@@ -567,11 +567,17 @@
 .reason-inline {
     flex: 1 1 auto;
     min-width: 0;
+    /* A long reason wraps within the space left of the row's corner actions
+       rather than pushing the speaker/badge out or running under a pill. */
+    max-width: 72ch;
     margin: 0;
     font-size: 13px;
     font-weight: 400;
     font-style: italic;
+    line-height: 1.5;
     color: var(--muted);
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 .reason-inline::before {
     content: "— ";

@@ -628,6 +628,14 @@ single.run('renderTurns(' + JSON.stringify([
   historyTurn({Role:'assistant', Kind:'output', Content:JSON.stringify({action:'tool', toolname:'read', payload:'/a/b.go'})}),
 ]) + ')');
 assert.equal(descendants(single.get('history')).filter(n => /\bcall-item\b/.test(n.className)).length, 0, 'a single call is not wrapped in a batch block');
+// A tool card's corner actions share its one header row with the badge.
+const toolActions = browser();
+toolActions.run('renderTurns(' + JSON.stringify([
+  historyTurn({Role:'assistant', Kind:'output', Seq:3, Content:JSON.stringify({action:'tool', toolname:'execute', payload:'echo ok', reason:'check'})}),
+]) + ')');
+const toolHeadRow = descendants(toolActions.get('history')).find(n => /\btool-head\b/.test(n.className));
+assert.ok(descendants(toolHeadRow).some(n => /\bturn-actions\b/.test(n.className)), 'tool card actions share the tool head row');
+assert.equal(descendants(toolActions.get('history')).filter(n => /\bturn-actions-row\b/.test(n.className)).length, 0, 'no second actions row remains');
 assert.match(single.get('history').textContent, /read/, 'and still shows its tool name');
 // A single tool card with a reason keeps the reason on the badge row, not below it.
 const withReason = browser();
@@ -637,6 +645,18 @@ withReason.run('renderTurns(' + JSON.stringify([
 const reasonHead = descendants(withReason.get('history')).find(n => /\btool-head\b/.test(n.className));
 assert.ok(reasonHead && descendants(reasonHead).some(n => /\breason-inline\b/.test(n.className) && /check the shell/.test(n.textContent)), 'a tool reason rides the badge row');
 assert.ok(!descendants(withReason.get('history')).some(n => n.className === 'badge' && n.textContent === 'Reason'), 'no separate Reason label');
+// Long reasons wrap inside the heading, and the corner actions sit at the row's
+// right edge after the reason instead of being absolutely positioned over it.
+const laidOut = browser();
+laidOut.run('renderTurns(' + JSON.stringify([
+  historyTurn({Role:'assistant', Kind:'output', Seq:2, Content:JSON.stringify({action:'inform', payload:'notice', reason:'a very long reason that should wrap inside the heading instead of running under the corner buttons and squeezing the speaker label'})}),
+]) + ')');
+const headRow = descendants(laidOut.get('history')).find(n => /\bturn-heading\b/.test(n.className));
+assert.ok(headRow, 'the reply keeps its heading row');
+const order = headRow.children.map(n => n.className);
+assert.ok(order.findIndex(c => /\bbadge\b/.test(c)) < order.findIndex(c => /\breason-inline\b/.test(c)), 'the reason follows the badge');
+assert.ok(order.findIndex(c => /\breason-inline\b/.test(c)) < order.findIndex(c => /\bturn-actions\b/.test(c)), 'and the corner actions follow the reason at the right edge');
+assert.ok(descendants(headRow).some(n => n.className === 'retry-btn') && descendants(headRow).some(n => /\bessential-toggle\b/.test(n.className)), 'retry and essential ride the heading row');
 
 // A multi-file edit result is one card: the chip states how many files and how many
 // replacements, and the per-file blocks (each with its own path and changed region)
@@ -1247,7 +1267,7 @@ async function verifyRewind() {
   // The page's VM has no fixture helper, so the projected turn is passed in
   // already shaped the way a served history carries it.
   p.run("selected='one'; historyTotal=9; historyOffset=2; sessionBusy=false; durable=[{Role:'user',Kind:'input',Content:'do x'},{" + JSON.stringify(historyTurn({Role:'assistant',Kind:'output',Content:JSON.stringify({action:'done',payload:'ok'})})).slice(1, -1) + "}]; api=async(path,body)=>{globalThis.calls=(globalThis.calls||[]).concat([[path,body]]);return {ok:true};}; loadSnapshot=async()=>{}; refreshHistory=async()=>{}; sessions=async()=>{}; renderTurns(durable)");
-  const button = p.get('history').children[0].children.find(node => node.className === 'rewind');
+  const button = descendants(p.get('history').children[0]).find(node => node.className === 'rewind');
   assert.ok(button, 'a user input card offers an edit button');
   button.onclick();
   const editorOf = () => p.get('history').children[0].children.find(node => node.className === 'turn-editor');
@@ -2387,7 +2407,7 @@ async function verifyMailCard() {
     "Content:'[Mail from \"alice\" in group \"hydro\"]\\n2026-11-04 15:31:23\\ncheck the gate'}]);");
   const card = p.get('history').children[0];
   assert.match(card.className, /\bmail\b/, 'a mail turn gets the quiet card');
-  assert.equal(card.children[0].textContent, '✉️ Mail from "alice" in group "hydro"', 'the header names the sender and group');
+  assert.ok(card.children[0].textContent.startsWith('✉️ Mail from "alice" in group "hydro"'), 'the header names the sender and group');
   const stamp = card.children.find(node => node.className === 'mail-stamp');
   assert.ok(stamp, 'the arrival time is its own line');
   assert.equal(stamp.textContent, '2026-11-04 15:31:23');

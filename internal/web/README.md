@@ -597,7 +597,10 @@ queue, which keeps both shapes on one code path. A live step matches a block by
 tool name and argument, the same way it matched a single card. A live
 step writes into the same `Output`, and once the stored result arrives the live
 copy is not drawn beside it. Turn cards show their
-`turn.At` timestamp, and token counts are compacted to `k`/`M`. The right-hand
+`turn.At` timestamp, and token counts are compacted to `k`/`M`. The card's
+corner actions (rewind, ★ Essential, ↻ Retry) live in a `.turn-actions` group
+on the heading row rather than absolutely positioned over the card, so a long
+inline reason wraps inside the heading instead of running beneath a pill. The right-hand
 panel has two tabs. **Context** holds the context figure, **Compress now**, a
 **Notes** widget (compactions and other context lifecycle output), and the
 **Reasoning** widget — finished blocks as one-row summaries showing the opening

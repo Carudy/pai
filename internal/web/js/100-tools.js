@@ -188,6 +188,28 @@ function response(node, data) {
     if (tool) toolHead.append(reason);
     else { heading.append(reason); node.append(text('hr', '', 'response-divider')); }
   }
+  // The corner actions (essential / retry) belong at the row's right edge, after
+  // the badge and the inline reason, which wrap in the space they leave. The
+  // actions were built before the response, so move the group to the end here:
+  // a reply card's heading row already holds it, a tool card's bare actions row
+  // is folded into the tool-head row.
+  if (tool) {
+    for (const child of [...node.children]) {
+      if (typeof child.className === 'string' && child.className.split(/\s+/).includes('turn-actions-row')) {
+        const group = child.firstElementChild;
+        if (group) toolHead.append(group);
+        child.remove();
+      }
+    }
+  }
+  if (heading) {
+    for (const child of [...heading.children]) {
+      if (typeof child.className === 'string' && child.className.split(/\s+/).includes('turn-actions')) {
+        child.remove();
+        heading.append(child);
+      }
+    }
+  }
   if (batch) {
     // One block per call, in the order they ran, so the result that follows can be
     // read against the call it belongs to. The card is one step: a batch is one
@@ -323,9 +345,18 @@ function renderTurns(turns) {
     const summary = turn.Kind === 'summary' ? summaryParts(turn.Content) : null;
     const article = text('article', '', 'turn ' + (mail ? 'mail' : turn.Role === 'user' ? 'user' : 'assistant') + (summary !== null ? ' summary' : ''));
     if (parsed && (parsed.action === 'inform' || parsed.action === 'yield' || parsed.action === 'done')) article.classList.toggle('action-' + parsed.action, true);
+    // The heading row carries the speaker (or action) mark, the badge and the
+    // model's inline reason, and its own corner actions. Keeping the actions on
+    // this row instead of absolutely positioned over the card means a long reason
+    // wraps inside the space left of them rather than sliding underneath them;
+    // absolute pills over a wrapping heading cannot know where the text is.
+    const actions = text('div', '', 'turn-actions');
+    let row = null;
     if (!parsed || parsed.action !== 'tool') {
       const heading = mail ? (letter ? '✉️ ' + letter.heading : '✉️ Mail') : summary !== null ? '🗜️ Summary' : turn.Role === 'user' ? 'You' : actionHeading(parsed && parsed.action);
-      article.append(text('div', heading, 'turn-heading'));
+      row = text('div', heading, 'turn-heading');
+      row.append(actions);
+      article.append(row);
     }
     // Only a plain user instruction is a rewind point; ask-answers and tool
     // results share the user role but are not instructions. The control edits in
@@ -336,7 +367,7 @@ function renderTurns(turns) {
       button.type = 'button';
       button.title = 'Edit and resend this instruction (later turns are dropped)';
       button.onclick = () => openTurnEditor(article, historyOffset + i, turn.Content);
-      article.append(button);
+      actions.append(button);
     }
     // Essential is a per-turn, revocable flag: an essential turn is never elided and
     // the summarizer keeps its content. Only a stored turn has a Seq to key on, so a
@@ -344,11 +375,10 @@ function renderTurns(turns) {
     if (turn.Seq) {
       const essential = text('button', turn.essential ? '★ Essential' : '☆ Essential', 'essential-toggle' + (turn.essential ? ' on' : ''));
       essential.type = 'button';
-      essential.style.right = (turn.Role === 'user' && turn.Kind === 'input') ? '44px' : '10px';
       essential.title = turn.essential ? 'Essential — never elided; the summary keeps it. Click to revoke.'
         : 'Mark essential: never elided; the summary keeps its content';
       essential.onclick = () => setEssential(turn.Seq, !turn.essential);
-      article.append(essential);
+      actions.append(essential);
     }
     // Retry regenerates a reply without retyping the instruction: the server
     // drops this reply and every later turn, then asks the model again. On a
@@ -359,12 +389,19 @@ function renderTurns(turns) {
     if (retrySeq !== null) {
       const retry = text('button', '↻ Retry', 'retry-btn');
       retry.type = 'button';
-      retry.style.right = (turn.Role === 'user' && turn.Kind === 'input') ? '132px' : '98px';
       retry.title = parsed
         ? 'Drop this reply and every later turn, then ask the model to answer again'
         : 'Drop the answer to this instruction and ask the model again';
       retry.onclick = () => retryFrom(retrySeq);
-      article.append(retry);
+      actions.append(retry);
+    }
+    // Tool cards have no heading row; their actions (rare: only the essential
+    // toggle) still need a home, so give them a bare row that keeps the same
+    // right-edge alignment and lets the tool-head wrap clear of them.
+    if (!row && actions.children.length) {
+      row = text('div', '', 'turn-actions-row');
+      row.append(actions);
+      article.append(row);
     }
     // A reply card remembers the parsed envelope on the element, so the reply
     // index can point at cards without re-deriving them (a tool result shares the
