@@ -72,7 +72,6 @@ function browser(options = {}) {
   }).filter(Boolean));
   let now = 0, timerID = 0;
     const intervals = new Map(), timeouts = new Map(), connections = [];
-    elements.get('run-progress').append(new Element('span'), elements.get('run-elapsed'));
     class MockEventSource {
       constructor(url) { this.url = url; connections.push(this); }
       close() { this.closed = true; }
@@ -132,38 +131,38 @@ assert.ok(recovery.run("reasoningPreview('x'.repeat(200))").endsWith('…'), 'a 
 assert.equal(recovery.run("reasoningPreview('   ')"), '(no text)', 'an empty block still has a label');
 const progress = browser();
 progress.run("selected='one'; $('login').hidden=true; snapshot({state:'starting',queued:0})");
-assert.equal(progress.get('run-progress').hidden, false);
-assert.equal(progress.get('run-elapsed').textContent, '0s (this browser)', 'the chip carries the clock, not the phase');
-assert.match(progress.get('run-progress').title, /Starting…/, 'the phase it belongs to stays in the tooltip');
+assert.equal(progress.get('state-icon').textContent, '⏳', 'the one glyph while the machine works');
+assert.equal(progress.get('state-icon').className.includes('busy-indicator'), true, 'and it spins');
+assert.equal(progress.get('tool-time').hidden, true, 'no tool time before any tool ran');
 assert.equal(progress.timers(), 1);
-progress.tick(65000);
-assert.equal(progress.get('run-elapsed').textContent, '1m 5s (this browser)');
 progress.run("snapshot({state:'starting',queued:1})");
-assert.equal(progress.get('run-elapsed').textContent, '1m 5s (this browser)', 'repeated snapshots preserve clock');
-progress.run("snapshot({state:'busy',queued:0}); activity({type:'tool_call',data:{Name:'execute',Detail:'secret command'}})");
-assert.equal(progress.get('run-elapsed').textContent, '0s (this browser)');
-assert.match(progress.get('run-progress').title, /Running execute…/, 'the status line names the phase');
-assert.ok(!progress.get('run-progress').title.includes('secret'));
+assert.equal(progress.timers(), 1, 'repeated snapshots keep the single tick');
+// Tool time is the host's cumulative figure; the browser interpolates between
+// snapshots so it keeps moving while a tool runs.
+progress.run("snapshot({state:'busy',phase:'tool',queued:0,tool_ms:2000,tool_calls:1,active_tool:{Name:'execute',Detail:'secret command'}})");
+assert.equal(progress.get('tool-time').hidden, false, 'the tool time appears once a tool held the step');
+assert.equal(progress.get('tool-time').textContent, '⏱ 2s');
+assert.match(progress.get('tool-time').title, /1 call, 2s total/);
+assert.ok(!progress.get('tool-time').title.includes('secret'));
 progress.tick(3000);
+assert.equal(progress.get('tool-time').textContent, '⏱ 5s', 'the browser interpolates a running tool');
+progress.run("snapshot({state:'busy',phase:'waiting_model',queued:0,tool_ms:5000,tool_calls:1})");
+assert.equal(progress.get('tool-time').textContent, '⏱ 5s', 'a reported figure replaces the interpolation');
+progress.run("snapshot({state:'awaiting',queued:0,tool_ms:5000,tool_calls:1})");
+assert.equal(progress.get('tool-time').textContent, '⏱ 5s', 'the cumulative figure outlives the phase');
+assert.equal(progress.timers(), 0, 'an idle session stops ticking');
 progress.run("snapshot({state:'busy',queued:0})");
-assert.equal(progress.get('run-elapsed').textContent, '3s (this browser)');
-progress.run("activity({type:'tool_call',data:{Name:'execute'}})");
-assert.equal(progress.get('run-elapsed').textContent, '0s (this browser)', 'each tool call resets even for same tool');
-assert.equal(progress.timers(), 1);
-progress.tick(2000);
-progress.run("activity({type:'tool_result',data:{OK:true}})");
-assert.equal(progress.get('run-elapsed').textContent, '0s (this browser)');
-progress.run("snapshot({state:'busy',queued:0,pending:{id:'p',kind:'confirm'}}); activity({type:'tool_call',data:{Name:'execute'}})");
-assert.equal(progress.get('run-progress').hidden, false, 'the status box stays put while a prompt waits');
-assert.equal(progress.get('run-progress').firstElementChild.hidden, true, 'but the spinner stops: the reader is what it waits on');
-assert.equal(progress.get('run-elapsed').textContent, '', 'and the clock goes blank rather than repeating the status line');
+assert.equal(progress.get('tool-time').hidden, true, 'a fresh worker runtime reports no tool time');
+// A prompt is the reader's turn: no spin, no tick, and it does not bill the wait.
+progress.run("snapshot({state:'busy',phase:'tool',queued:0,tool_ms:5000,tool_calls:1,active_tool:{Name:'execute'},pending:{id:'p',kind:'confirm'}})");
+assert.equal(progress.get('tool-time').textContent, '⏱ 5s', 'the wait on the reader does not advance the tool clock');
+assert.equal(progress.get('state-icon').textContent, '🙋');
+assert.equal(progress.get('state-icon').className.includes('busy-indicator'), false, 'a prompt never spins');
 assert.equal(progress.get('state').textContent, 'Waiting for approval');
-assert.equal(progress.get('state-icon').textContent, '🙋', 'a waiting prompt gets its own glyph');
-assert.equal(progress.timers(), 0);
-for (const state of ['awaiting','idle','stopped']) {
-  progress.run("snapshot({state:'busy',queued:0}); snapshot({state:" + JSON.stringify(state) + ",queued:0})");
+assert.equal(progress.timers(), 0, 'a prompt stops the tick');
+for (const state of ['awaiting','stopped']) {
+  progress.run("snapshot({state:" + JSON.stringify(state) + ",queued:0})");
   assert.equal(progress.timers(), 0);
-  assert.equal(progress.get('run-progress').hidden, true);
 }
 progress.run("snapshot({state:'busy',queued:0}); connect()");
 const oldConnection = progress.connections[0];
@@ -174,76 +173,54 @@ progress.run('connect()');
 oldConnection.onmessage({data:JSON.stringify({kind:'event',event:{type:'snapshot',snapshot:{state:'busy',queued:0}}})});
 assert.equal(progress.timers(), 0, 'obsolete connection cannot restart clock');
 progress.connections[1].onmessage({data:JSON.stringify({kind:'event',event:{type:'snapshot',snapshot:{state:'busy',queued:0}}})});
-assert.match(progress.get('run-elapsed').textContent, /0s \(this browser\)/, 'reconnect starts a fresh browser clock');
+assert.equal(progress.timers(), 1, 'reconnect resumes the tick');
 for (const cleanup of ['disconnect()', 'loginNeeded()']) {
   progress.run("snapshot({state:'busy',queued:0}); " + cleanup);
   assert.equal(progress.timers(), 0);
 }
 progress.run("snapshot({state:'busy',queued:0}); loadHistory=async()=>{}; loadSnapshot=async()=>{}; select('two','/fixed')");
 assert.equal(progress.timers(), 0, 'selection clears old timer immediately');
+assert.equal(progress.get('tool-time').hidden, true, 'and the tool time with it');
 
-for (const name of ['execute','remote','read','write','edit','websearch','custom']) {
-  const tool = browser();
-  tool.run("snapshot({state:'busy',queued:0}); activity({type:'tool_call',data:{Name:" + JSON.stringify(name) + "}})");
-  assert.equal(tool.get('run-elapsed').textContent, '0s (this browser)');
-  assert.match(tool.get('run-progress').title, new RegExp('Running ' + name + '…'), 'the chip names the phase it times');
-  assert.equal(tool.get('run-progress').firstElementChild.hidden, false);
-  tool.tick(2000);
-  tool.run("snapshot({state:'busy',queued:0}); activity({type:'tool_output',data:'log'})");
-  assert.match(tool.get('run-elapsed').textContent, /2s/);
-  tool.run("activity({type:'tool_result',data:{OK:true}})");
-  assert.equal(tool.get('run-elapsed').textContent, '0s (this browser)');
-}
 const waiting = browser();
 waiting.run("snapshot({state:'busy',queued:0,pending:{id:'answer',kind:'ask'}})");
 waiting.tick(5000);
 waiting.run("snapshot({state:'busy',queued:0,pending:{id:'answer',kind:'ask'}})");
-assert.equal(waiting.get('run-progress').hidden, false, 'the status box does not blink off on a prompt');
-assert.equal(waiting.get('run-progress').firstElementChild.hidden, true, 'and does not spin while it waits on the reader');
-assert.equal(waiting.get('run-elapsed').textContent, '', 'and the clock holds still');
+assert.equal(waiting.get('state-icon').textContent, '❓', 'a question gets its own glyph');
 assert.equal(waiting.get('state').textContent, 'Waiting for answer');
-assert.equal(waiting.timers(), 0);
+assert.equal(waiting.timers(), 0, 'waiting on the reader does not tick');
 
 const phases = browser();
 for (const [phase, label] of Object.entries({starting:'Starting…', waiting_model:'Waiting for model response', reasoning:'Receiving reasoning'})) {
   phases.run(`snapshot({state:'busy',phase:${JSON.stringify(phase)},queued:0})`);
   assert.equal(phases.get('state').textContent, label, 'the status line names the phase');
-  assert.equal(phases.get('run-progress').title.startsWith(label), true, 'and the clock is labelled by it');
-  phases.tick(3000);
+  assert.equal(phases.get('state-icon').textContent, '⏳', 'one rotating hourglass for every working phase');
+  assert.equal(phases.get('state-icon').className.includes('busy-indicator'), true);
   phases.get('conversation').scrollTop = 17;
   phases.run(`snapshot({state:'busy',phase:${JSON.stringify(phase)},queued:0})`);
-  assert.match(phases.get('run-elapsed').textContent, /3s/);
   assert.equal(phases.get('conversation').scrollTop, 17);
 }
 for (const name of ['execute','remote','read','write','edit','websearch','custom']) {
   const s = {state:'busy',phase:'tool',queued:0,active_tool:{Name:name,Target:'target',Detail:'<script>command</script> ' + 'x'.repeat(200)}};
   phases.run(`snapshot(${JSON.stringify(s)})`);
-  assert.equal(phases.get('run-progress').title.startsWith('Running ' + name + ' · target'), true);
+  assert.equal(phases.get('state').textContent.startsWith('Running ' + name + ' · target'), true, 'the state line names the tool');
   assert.equal(phases.get('state').textContent.length, 160);
   assert.ok(phases.get('state').title.includes(s.active_tool.Detail));
-  phases.tick(2000);
   phases.run(`snapshot(${JSON.stringify(s)}); activity({type:'output',data:'stale',snapshot:${JSON.stringify(s)}})`);
-  assert.match(phases.get('run-elapsed').textContent, /2s/);
   assert.ok(!phases.get('state').textContent.includes('0 queued'));
 }
 for (const [kind, label] of [['confirm','Waiting for approval'],['ask','Waiting for answer']]) {
   phases.run(`snapshot({state:'busy',phase:'tool',queued:2,pending:{id:${JSON.stringify(kind)},kind:${JSON.stringify(kind)}}})`);
-  assert.equal(phases.get('run-progress').hidden, false, 'a prompt does not hide the box');
   assert.equal(phases.get('state').textContent, label + ' · 2 queued');
   assert.equal(phases.get('state-icon').textContent, kind === 'confirm' ? '🙋' : '❓');
+  assert.equal(phases.get('state-icon').className.includes('busy-indicator'), false, 'a prompt never spins');
   assert.equal(phases.timers(), 0);
 }
-// One glyph per phase, and the spinner only where the machine is the one busy: a
-// still glyph while the reader is what the run waits on.
-for (const [phase, icon, spin] of [['waiting_model','⏳',true],['reasoning','🤔',false],['tool','🔧',false],['compacting','🗜',false],['awaiting','💤',false]]) {
-  phases.run(`snapshot({state:'busy',phase:${JSON.stringify(phase)},queued:0})`);
+// Outside a running phase the state keeps its own still glyph (idle, stopped).
+for (const [phase, icon] of [['awaiting','💤'],['stopped','⛔']]) {
+  phases.run(`snapshot({state:${JSON.stringify(phase)},phase:${JSON.stringify(phase)},queued:0})`);
   assert.equal(phases.get('state-icon').textContent, icon, phase + ' has its own glyph');
-  assert.equal(phases.get('state-icon').className.includes('busy-indicator'), spin, phase + ' spins only when the machine works');
-}
-phases.run("snapshot({state:'busy',queued:0,pending:{id:'c',kind:'confirm'}})");
-assert.equal(phases.get('state-icon').className.includes('busy-indicator'), false, 'a prompt never spins');
-for (const phase of ['awaiting','stopped']) {
-  phases.run(`snapshot({state:'busy',phase:${JSON.stringify(phase)},queued:0})`);
+  assert.equal(phases.get('state-icon').className.includes('busy-indicator'), false);
   assert.equal(phases.timers(), 0);
 }
 
@@ -1694,7 +1671,7 @@ async function verifySendFailure() {
       {name:'one',state:'stopped',queued:0,error:'session working directory: directory does not exist'};`);
   await p.run("action('send')");
   assert.match(p.get('state').textContent, /directory does not exist/, 'startup failure appears even when Send returned 202');
-  assert.equal(p.get('run-progress').hidden, true);
+  assert.equal(p.get('tool-time').hidden, true);
   assert.equal(p.run('sessionBusy'), false, 'failed startup does not leave the composer busy');
   p.connections[0].onerror();
   await p.flush();

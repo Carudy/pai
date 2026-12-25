@@ -118,11 +118,11 @@
    yield says "nothing to do", so it reads as a paused, dashed card. */
 .turn.assistant.action-inform {
     background: var(--inform-bg);
-    border-left: 3px solid var(--green);
+    border-left: 3px solid var(--inform-rail);
 }
 
 .turn.assistant.action-inform .turn-heading {
-    color: var(--green);
+    color: var(--inform-ink);
 }
 
 /* A completed task is the durable result of an instruction: the same quiet green
@@ -130,11 +130,11 @@
    message that happened to end the turn. */
 .turn.assistant.action-done {
     background: var(--inform-bg);
-    border-left: 3px solid var(--green);
+    border-left: 3px solid var(--inform-rail);
 }
 
 .turn.assistant.action-done .turn-heading {
-    color: var(--green);
+    color: var(--inform-ink);
 }
 
 .turn.assistant.action-yield {

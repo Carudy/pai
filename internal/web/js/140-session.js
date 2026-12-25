@@ -245,6 +245,7 @@ async function deleteSession(name) {
 // Return the workspace to its pre-selection state once the open session is gone.
 function clearWorkspace() {
   disconnect(); generation++; selected = ''; selectedMode = '';
+  resetToolTime();
   setSessionURL('', true);
   durable = []; liveSteps = []; currentStep = null; thinking = ''; replyNavCards = [];
   nameDirty = false; $('session-rename').value = '';

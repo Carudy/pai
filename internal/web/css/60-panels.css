@@ -306,6 +306,22 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* Spend moved here from the header: this round's and the run's tokens are facts
+   about the context window, so they sit directly above the compaction controls. */
+.token-usage {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.token-usage p {
+    font-size: 11px;
+}
+
+.token-usage .spend-round {
+    color: var(--ink);
+}
+
 /* The qualifiers sit under the figure, so the figure itself is not squeezed by them. */
 #context-detail {
     font-size: 11px;

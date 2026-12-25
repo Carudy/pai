@@ -240,8 +240,8 @@
     --link-bg: #1d3033;
     --link-ink: #b2e9e4;
     --link-border: #4d8a88;
-    --complete-bg: #1d2f26;
-    --complete-ink: #8fd3ad;
+    --complete-bg: #243035;
+    --complete-ink: #b8dedb;
     /* Code sits a touch below the body ink, so a block is never the brightest
        thing on the card. The diff tints run stronger than light mode's: a 7%
        wash over a dark surface is nearly invisible. */

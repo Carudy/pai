@@ -158,16 +158,7 @@
                     <div class="status-row">
                         <span id="state-icon" class="status-icon" aria-hidden="true"></span>
                         <p id="state" aria-live="polite">Ready when you are</p>
-                        <div class="run-progress-slot">
-                            <div id="run-progress" role="status" hidden>
-                                <span class="busy-indicator" aria-hidden="true">⏳</span>
-                                <span id="run-elapsed"></span>
-                            </div>
-                        </div>
-                        <div id="token-usage" class="status-line" hidden>
-                            <p id="token-round"></p>
-                            <p id="token-total"></p>
-                        </div>
+                        <span id="tool-time" class="tool-time" hidden></span>
                         <button
                             id="toggle-queue"
                             type="button"
@@ -528,6 +519,10 @@
                     <div id="context-usage" class="context-usage">
                         <p id="context-size"></p>
                         <p id="context-detail"></p>
+                        <div id="token-usage" class="token-usage" hidden>
+                            <p id="token-round"></p>
+                            <p id="token-total"></p>
+                        </div>
                         <form id="compact-after-form" aria-label="Session compaction threshold">
                             <label for="compact-after">Compact after</label>
                             <input id="compact-after" type="number" min="0" step="1000" inputmode="numeric"

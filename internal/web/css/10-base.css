@@ -23,6 +23,8 @@
     --red: #c13e4c;
     /* A reported status is good news, not an accent: a hint of green. */
     --inform-bg: #edf6f0;
+    --inform-rail: #18794e;
+    --inform-ink: #18794e;
     --shadow: 0 8px 30px #20283b08;
     --link: #247b80;
     --link-bg: #e2f2f1;

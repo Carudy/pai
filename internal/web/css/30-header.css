@@ -467,46 +467,18 @@
     white-space: nowrap;
 }
 
-/* The run clock shares the state's line; its own height never adds a row. */
-.run-progress-slot {
-    flex: 0 1 auto;
-    min-width: 0;
-}
-
-#run-progress {
-    display: flex;
-    align-items: baseline;
-    gap: 7px;
-    color: var(--accent);
-    font-size: 12px;
-    min-width: 0;
-}
-
-#run-elapsed {
-    font-variant-numeric: tabular-nums;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-/* Spend is one line of facts, not two paragraphs: Round and Run share the row and
-   wrap only when the viewport cannot hold both. */
-.status-line {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 0 12px;
-    margin-left: auto;
-    min-width: 0;
-    font-size: 12px;
+/* Tool time shares the state's line: one number, tabular, so it does not jitter
+   as it ticks. It is the machine's clock (the host reports it); the browser
+   only interpolates between snapshots. */
+#tool-time {
+    flex: 0 0 auto;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
-.status-line p {
-    margin: 0;
-    white-space: nowrap;
+#tool-time:empty {
+    display: none;
 }
 
 .busy-indicator {

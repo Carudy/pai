@@ -1053,6 +1053,49 @@ func TestRuntimePhasesAndActiveTool(t *testing.T) {
 	check("awaiting", nil)
 }
 
+// Tool time is the host's cumulative wall clock for tools in this worker runtime:
+// it survives phases, counts only finished calls, and a confirmation waiting on the
+// reader is not billed to the tool.
+func TestToolTimeAccumulatesAndExcludesApprovalWait(t *testing.T) {
+	m := New(context.Background(), &fakeBackend{}, 1)
+	defer m.Close()
+	ctx, cancel := context.WithCancel(m.ctx)
+	w := &worker{m: m, name: "one", ctx: ctx, cancel: cancel, state: "busy", phase: "waiting_model", subs: make(map[chan Event]struct{})}
+	m.entries[w.name] = w
+
+	if s, _ := m.Snapshot("one"); s.ToolMs != 0 || s.ToolCalls != 0 {
+		t.Fatalf("fresh snapshot tool time = %+v", s)
+	}
+	tool := core.ToolCall{Name: "execute", Target: "sh", Detail: "sleep 1"}
+	w.ToolCall(tool)
+	w.m.mu.Lock()
+	w.toolStarted = time.Now().Add(-1500 * time.Millisecond)
+	w.m.mu.Unlock()
+	if s, _ := m.Snapshot("one"); s.ToolMs < 1400 || s.ToolCalls != 0 {
+		t.Fatalf("running tool time = %+v, want ~1500ms and no finished call", s)
+	}
+	// While a confirmation waits on the reader, the clock does not advance.
+	w.m.mu.Lock()
+	w.pending = &Prompt{ID: "p", Kind: "confirm"}
+	w.m.mu.Unlock()
+	if wait, _ := m.Snapshot("one"); wait.ToolMs >= 1500 {
+		t.Fatalf("approval wait billed to the tool: %dms", wait.ToolMs)
+	}
+	w.m.mu.Lock()
+	w.pending = nil
+	w.m.mu.Unlock()
+	w.ToolResult(core.ToolResult{OK: true})
+	s, _ := m.Snapshot("one")
+	if s.ToolCalls != 1 || s.ToolMs < 1400 {
+		t.Fatalf("finished tool time = %+v, want 1 call and ~1500ms", s)
+	}
+	// A cumulative figure outlives the phase: the next model wait keeps it.
+	w.Reasoning("thinking")
+	if again, _ := m.Snapshot("one"); again.ToolMs != s.ToolMs || again.ToolCalls != 1 {
+		t.Fatalf("tool time reset with the phase: %+v", again)
+	}
+}
+
 func TestActivitiesWithoutBrowser(t *testing.T) {
 	m := New(context.Background(), &fakeBackend{}, 1)
 	ch, unsubscribe, err := m.SubscribeActivities()

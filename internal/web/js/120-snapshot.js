@@ -88,7 +88,7 @@ function snapshot(s) {
     }
   const detail = s.active_tool ? statusText(s.active_tool.Detail) : '';
     $('state-icon').textContent = statusIcon(s);
-    $('state-icon').className = 'status-icon' + (spinningPhases.has(s.phase) && !s.pending ? ' busy-indicator' : '');
+    $('state-icon').className = 'status-icon' + (machineWorking(s) ? ' busy-indicator' : '');
     const full = phaseLabel(s) + (detail ? ' · ' + detail : '');
     $('state').textContent = (full.length > 160 ? full.slice(0, 159) + '…' : full) + (s.queued > 0 ? ' · ' + s.queued + ' queued' : '') + (s.error ? ' · ' + s.error : '');
     $('state').title = full;
@@ -163,10 +163,10 @@ function snapshot(s) {
 async function loadSnapshot() {
   const version = generation;
   try { const s = await api(query('snapshot', 0)); if (version === generation) snapshot(s); }
-  catch (e) { if (version !== generation) return; if (e.status === 404) { stopRunProgress(); usageSnapshot({}); $('state').textContent = 'Stored session · no live runtime'; clearPending(); liveModel = ''; modelBlocked = false; sessionBusy = false; modelControls(); controls(); await loadHistory(true); } else error(e); }
+  catch (e) { if (version !== generation) return; if (e.status === 404) { stopRunTimer(); resetToolTime(); usageSnapshot({}); $('state').textContent = 'Stored session · no live runtime'; clearPending(); liveModel = ''; modelBlocked = false; sessionBusy = false; modelControls(); controls(); await loadHistory(true); } else error(e); }
 }
 function disconnect() {
-  stopRunProgress(); clearReasoning();
+  stopRunTimer(); clearReasoning();
   if (stream) { const open = stream; stream = null; streamName = null; open.close(); }
   clearTimeout(retry); retry = null; retryDelay = 2500; clearTimeout(refreshTimer);
 }
@@ -213,7 +213,7 @@ function connectStream(name) {
   };
   stream.onerror = () => {
     if (stream !== connection) return;
-    stopRunProgress();
+    stopRunTimer();
     diagnosticNote('Host log connection lost; retrying…');
     stream = null; streamName = null;
     connection.close();

@@ -17,16 +17,8 @@ function noteHeading(type, data) {
 }
 function activity(event) {
   const type = event.type, data = event.data;
-  // Phased snapshots are authoritative even when event output is stale.
-  if (!event.snapshot?.phase) {
-  if (['done','terminate','stopped','ask','prompt','awaiting'].includes(type) && !pendingID) stopRunProgress();
-  else if (runTimer !== null) {
-    if (type === 'tool_call') {
-      const name = String(data?.Name || 'tool').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 48);
-      runPhase('Running ' + name + '…', true);
-    } else if (['reasoning','output','tool_result'].includes(type)) runPhase('Thinking…', type === 'tool_result');
-  }
-  }
+  // Every event carries a snapshot, and the snapshot is authoritative for the run
+  // state and tool time; event output never drives the status line.
   if (type === 'reasoning') {
     // While the model thinks, the block streams into the inline preview card.
     // flushReasoning collapses it into the transcript flow when a step ends.

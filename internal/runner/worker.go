@@ -48,6 +48,8 @@ type worker struct {
 	cfgTrusted    []string // config trusted_cmds as of the last prepare, for the probe gate
 	activeTool    *core.ToolCall
 	toolStarted   time.Time
+	toolMs        int64 // cumulative tool wall time in this worker runtime
+	toolCalls     int   // finished tool calls in this worker runtime
 	failure       string
 	instruction   bool
 	abortPrompts  bool
@@ -212,7 +214,17 @@ func (w *worker) snapshotLocked() Snapshot {
 	s.ContextTokens = w.contextTokens
 	if w.activeTool != nil {
 		s.ActiveTool = cloneToolCall(w.activeTool)
+		// While a confirmation waits on the reader the tool is not running: the
+		// clock starts when the answer arrives, so the wait is not billed to it.
+		if w.pending == nil {
+			s.ToolMs = w.toolMs + time.Since(w.toolStarted).Milliseconds()
+		} else {
+			s.ToolMs = w.toolMs
+		}
+	} else {
+		s.ToolMs = w.toolMs
 	}
+	s.ToolCalls = w.toolCalls
 	s.Pending = clonePrompt(w.pending)
 	if w.pending != nil {
 		if w.pending.Kind == "confirm" {
@@ -312,6 +324,11 @@ func (w *worker) prompt(kind, title string, untrusted []string, target string, p
 	if w.reply == ch {
 		w.pending = nil
 		w.reply = nil
+	}
+	// The clock starts when the answer arrives, not when the tool was announced:
+	// waiting on the reader is not the machine working.
+	if w.activeTool != nil {
+		w.toolStarted = time.Now()
 	}
 	w.m.mu.Unlock()
 	if a.aborted {
@@ -512,8 +529,11 @@ func (w *worker) ToolResult(r core.ToolResult) {
 		case !r.OK:
 			outcome = "failed"
 		}
+		dur := time.Since(w.toolStarted)
+		w.toolMs += dur.Milliseconds()
+		w.toolCalls++
 		w.m.diagLocked(Diagnostic{Session: w.name, Kind: "tool", Subject: w.activeTool.Name, Outcome: outcome,
-			Detail: time.Since(w.toolStarted).Round(time.Millisecond).String()})
+			Detail: dur.Round(time.Millisecond).String()})
 	}
 	w.latestTool = nil
 	w.activeTool = nil

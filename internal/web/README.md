@@ -112,7 +112,7 @@ spaces around the colon normalized; suggestions are not an allowlist.
 The header is **two rows and never grows**, because the conversation below is what
 the page is for. Row one is the session line: the drawer button, `Session: <name>`,
 a 🔩 **settings** button, the context/logs drawer, and the theme switch.
-Row two is the state line with the spend line pushed to the right edge. Nothing
+Row two is the state line, with the cumulative tool time beside it. Nothing
 that shapes a send takes a standing row: Role, Model, Reasoning effort, Working
 dir, and the session's own Name live in a `<dialog id="config-panel">` card that
 opens from the 🔩 button. The
@@ -123,18 +123,26 @@ it was dismissed. The card is never remembered as open — a settings panel that
 reappears on every reload would be in the way.
 
 The theme switch is remembered in `localStorage`; light is the default, seeded
-from the system preference on a first visit. The state line leads with one glyph
-per phase (⏳ while waiting on the model,
-🤔 reasoning, 🔧 a tool, 🗜 compacting, 🙋/❓ waiting on the reader), and the spinner
-animation is applied only where the machine is the busy one, so a prompt shows a
-still glyph. A prompt stops the clock but leaves the box in place, because hiding
-it made the status area blink in and out around every confirmation. The clock shows only the elapsed time (`12s (this browser)`) and not the
-phase, which the line beside it already names: repeating it said the same thing
-twice. The phase stays in the clock's tooltip. The name takes the row's slack and
-ellipsizes, so the controls stay together at the right edge however long the name
-is. The spend line reports in and out tokens, this round and for the run, in
-tabular figures so the numbers do not jitter; it wraps below the state on a phone.
-The context figure lives with the context it
+from the system preference on a first visit. The state line leads with one glyph:
+a rotating ⏳ whenever the machine is the busy one (starting, waiting on the model,
+reasoning, a tool running, compacting), 🙋/❓ while a confirmation or question waits
+on the reader, and the state's own still glyph when nothing is running (💤 idle,
+⛔ stopped). The phase wording lives in the text beside it, so repeating it as an
+icon said the same thing twice. A prompt stops the spinner and the tick.
+
+Tool time is the host's cumulative wall clock for tools in this worker runtime
+(`⏱ 2m 14s`), reported in the snapshot as `tool_ms` / `tool_calls` and interpolated
+by the browser between snapshots while a tool runs. It survives phases — the time
+spent waiting on the model does not reset it — and a confirmation waiting on the
+reader is not billed to it: only the host knows how long the machine worked. The
+old per-phase browser clock (`12s (this browser)`) is gone: it reset on every
+step and measured the browser's waiting as much as the run.
+
+The name takes the row's slack and ellipsizes, so the controls stay together at
+the right edge however long the name is. Token spend (this round and the run's
+total) lives in the context panel, above the compaction controls, in tabular
+figures so the numbers do not jitter; it is a fact about the context window, not
+about the header. The context figure lives with the context it
 describes (see the panel below), because it is a projection rather than a
 measurement, and it belongs where compaction is configured. The conversation
 loads only the most recent turns and appends older ones as
@@ -611,8 +619,15 @@ context figure is the projection's estimated prompt size measured against the
 count: the projection is recomputed from the stored turns, so it moves the moment
 a compaction or a card edit lands, whereas a reported prompt size only changes on
 the next request — and right after a manual compress it still counts the span that
-was just summarized. The provider's own numbers, and the last request's prompt
-size in the tooltip, are shown as spend in the header instead.
+was just summarized. The provider's own numbers (rounded, with the last request's
+prompt size in the tooltip) are shown as spend in the context panel instead.
+
+A finished `done` or `inform` card is the durable outcome of a turn: a quiet
+rail and heading, not an attention card. In the light theme it uses a faint green
+surface; in the dark theme a green-tinted surface read as a sickly glow against
+the neutral panel, so the dark theme uses a lifted neutral surface with a muted
+teal rail and ink (`--inform-bg` / `--inform-rail` / `--inform-ink`), which still
+reads as finished without a green cast over the card.
 
 The sidebar names the machine being driven and the build serving it
 (`user@host · vX.Y.Z`, from `GET /api/info`) under the title, so two open tabs

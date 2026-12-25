@@ -542,6 +542,12 @@ type Snapshot struct {
 	Usage      core.Usage `json:"usage"`
 	TotalUsage core.Usage `json:"total_usage"`
 	UsageCalls int        `json:"usage_calls"`
+	// ToolMs is the cumulative wall time tools held the step in this worker
+	// runtime, including a tool still running. It excludes the reader's own
+	// deliberation at a confirmation: only the host knows how long the machine
+	// worked, and that is the figure worth keeping across phases.
+	ToolMs    int64 `json:"tool_ms,omitempty"`
+	ToolCalls int   `json:"tool_calls,omitempty"`
 	// ContextTokens is the configured compaction threshold: the last prompt size
 	// at which older turns get summarized. 0 means compaction is disabled, so a
 	// client should not render a context budget.

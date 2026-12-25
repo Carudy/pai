@@ -11,49 +11,57 @@ const liveTextLimit = 16000;
 const activityLimit = 60;
 // Cap the in-memory conversation window (older turns reload from the store).
 const historyLimit = 200;
-let runTimer = null, runStarted = 0, runState = '', runLabel = '';
-function paintRunProgress() {
-  const seconds = Math.max(0, Math.floor((Date.now() - runStarted) / 1000));
-  const elapsed = seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
-  // The clock is all this adds: the phase it belongs to is the status line beside
-  // it, so repeating the label here would say the same thing twice. It stays in the
-  // tooltip, where the full wording is always available.
-  $('run-elapsed').textContent = elapsed + ' (this browser)';
-  $('run-progress').title = runLabel + ' · ' + elapsed + ' (this browser)';
-  watchStream();
+// Tool time: the cumulative wall time tools held the step in this run, reported
+// by the host in the snapshot. It is the machine's clock, not the browser's, and
+// a confirmation waiting on the reader is not billed to it. The old per-phase
+// "Ns (this browser)" clock reset on every step and measured the browser's
+// waiting as much as the run, so it is gone; what is left is the figure worth
+// keeping across phases. While a tool runs between snapshots the browser
+// interpolates from the last report so the number keeps moving.
+let runTimer = null, toolMs = 0, toolCalls = 0, toolActiveSince = null;
+function toolTimeText(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
 }
+function currentToolMs() { return toolMs + (toolActiveSince !== null ? Math.max(0, Date.now() - toolActiveSince) : 0); }
+function paintToolTime() {
+  const node = $('tool-time');
+  if (!node) return;
+  const ms = currentToolMs();
+  node.hidden = !(toolCalls > 0 || toolActiveSince !== null);
+  node.textContent = node.hidden ? '' : '⏱ ' + toolTimeText(ms);
+  node.title = 'Tool time in this run: ' + toolCalls + ' call' + (toolCalls === 1 ? '' : 's') + ', ' + toolTimeText(ms) + ' total. Waiting on your approval is not counted.';
+}
+function resetToolTime() { toolMs = 0; toolCalls = 0; toolActiveSince = null; paintToolTime(); }
 // The server's heartbeat is a comment, invisible to EventSource, so a stalled
-// subscription and a quiet run look identical. The run timer ticks every second
-// while a phase is showing, so reconcile from the authoritative snapshot there
+// subscription and a quiet run look identical. A timer ticks every second while
+// the machine is working, so it reconciles from the authoritative snapshot there
 // rather than freezing on a stale phase: a slow-consumer eviction or a buffering
-// proxy can drop the approval event with no local symptom.
+// proxy can drop the approval event with no local symptom. The same tick moves
+// the interpolated tool time.
 function watchStream() {
   if (!stream || Date.now() - lastEventAt < 20000) return;
   lastEventAt = Date.now();
   loadSnapshot().catch(() => {});
   if (stream.readyState === 2) { stream = null; connect(); }
 }
-function stopRunProgress() {
+function tickRun() { watchStream(); paintToolTime(); }
+function stopRunTimer() {
   if (runTimer !== null) clearInterval(runTimer);
-  runTimer = null; runState = ''; runLabel = ''; runStarted = 0;
-  $('run-progress').hidden = true; $('run-elapsed').textContent = ''; $('run-progress').title = '';
+  runTimer = null;
 }
-function runPhase(label, reset = false, spin = true) {
-  if (runTimer === null || reset || label !== runLabel) runStarted = Date.now();
-  runLabel = label;
-  $('run-progress').hidden = false;
-  $('run-progress').firstElementChild.hidden = !spin;
-  paintRunProgress();
-  if (runTimer === null) runTimer = setInterval(paintRunProgress, 1000);
-}
+function machineWorking(s) { return ['busy','starting'].includes(s.state) && !s.pending; }
 function statusText(value) { return String(value || '').replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim(); }
 // One emoji per phase, at the head of the status line. The spinner keeps its own
 // job — it says the machine is working — so the generic model waits spin, while a
 // phase that is waiting on the reader (a prompt, a question) shows a still glyph.
-const phaseIcons = {starting:'⏳', waiting_model:'⏳', reasoning:'🤔', tool:'🔧', compacting:'🗜', waiting_approval:'🙋', waiting_question:'❓', awaiting:'💤', suspended:'💤', parked:'⏸', retrying:'🔁', stopped:'⛔'};
-const spinningPhases = new Set(['starting', 'waiting_model']);
+const phaseIcons = {starting:'⏳', waiting_model:'⏳', reasoning:'⏳', tool:'⏳', compacting:'⏳', waiting_approval:'🙋', waiting_question:'❓', awaiting:'💤', suspended:'💤', parked:'⏸', retrying:'🔁', stopped:'⛔'};
+// One glyph and one animation: a rotating hourglass whenever the machine is the
+// busy one, the waiting/answer glyph when it is the reader's turn, and the state's
+// own glyph when nothing is running. The phase wording lives in the line beside it.
 function statusIcon(s) {
   if (s.pending) return s.pending.kind === 'confirm' ? '🙋' : '❓';
+  if (machineWorking(s)) return '⏳';
   return phaseIcons[s.phase || s.state] || '✨';
 }
 function phaseLabel(s) {
@@ -80,21 +88,15 @@ function serviceStateLabel(state) {
   }
 }
 function runSnapshot(s) {
-  if (s.pending) {
-    // Keep the box where it is, still and blank: the reader is what the run waits on
-    // now, so a ticking clock would measure the wrong thing — but hiding the box
-    // outright made it blink in and out around every prompt.
-    if (runTimer !== null) clearInterval(runTimer);
-    runTimer = null; runLabel = '';
-    $('run-progress').hidden = false;
-    $('run-progress').firstElementChild.hidden = true;
-    $('run-elapsed').textContent = '';
-    return;
+  toolMs = Number(s.tool_ms) || 0;
+  toolCalls = Number(s.tool_calls) || 0;
+  toolActiveSince = s.active_tool && !s.pending ? Date.now() : null;
+  paintToolTime();
+  if (machineWorking(s)) {
+    if (runTimer === null) runTimer = setInterval(tickRun, 1000);
+  } else {
+    stopRunTimer();
   }
-  if (!['busy','starting'].includes(s.state) || ['awaiting','stopped'].includes(s.phase)) { stopRunProgress(); return; }
-  if (s.phase) runPhase(phaseLabel(s));
-  else if (runState !== s.state || runTimer === null) runPhase(s.state === 'starting' ? 'Starting…' : 'Thinking…', true);
-  runState = s.state;
 }
 function activityScroll() { $('events').scrollTop = $('events').scrollHeight; }
 // Set while an animated follow is in flight. Its own scroll events must not read as
